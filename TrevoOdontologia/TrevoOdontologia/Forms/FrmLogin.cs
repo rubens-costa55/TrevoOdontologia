@@ -1,8 +1,7 @@
 ﻿
 using System;
-using System.Drawing;
-using System.IO;
 using System.Windows.Forms;
+using TrevoOdontologia.Services;
 
 namespace TrevoOdontologia.Forms
 {
@@ -11,51 +10,14 @@ namespace TrevoOdontologia.Forms
         public FrmLogin()
         {
             InitializeComponent();
-            CarregarLogo();
-        }
-
-        private void CarregarLogo()
-        {
-            string caminhoLogo = Path.Combine(
-                AppContext.BaseDirectory,
-                "Assets",
-                "TrevoLogo.jpeg");
-
-            if (!File.Exists(caminhoLogo))
-                return;
-
-            try
-            {
-                using (Image imagemOriginal = Image.FromFile(caminhoLogo))
-                {
-                    picLogo.Image = new Bitmap(imagemOriginal);
-                }
-            }
-            catch (Exception)
-            {
-                // O formulário continua funcionando se a imagem não carregar.
-            }
-        }
-
-        private void chkMostrarSenha_CheckedChanged(
-            object sender, EventArgs e)
-        {
-            txtSenha.UseSystemPasswordChar = !chkMostrarSenha.Checked;
-        }
-
-        private void lnkEsqueciSenha_LinkClicked(
-            object sender, LinkLabelLinkClickedEventArgs e)
-        {
-            MessageBox.Show(
-                "Entre em contato com o administrador do sistema para redefinir sua senha.",
-                "Recuperação de senha",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
         }
 
         private void btnEntrar_Click(object sender, EventArgs e)
         {
-            if (string.IsNullOrWhiteSpace(txtUsuario.Text))
+            string usuario = txtUsuario.Text.Trim();
+            string senha = txtSenha.Text;
+
+            if (string.IsNullOrWhiteSpace(usuario))
             {
                 MessageBox.Show(
                     "Digite seu usuário.",
@@ -67,7 +29,7 @@ namespace TrevoOdontologia.Forms
                 return;
             }
 
-            if (string.IsNullOrWhiteSpace(txtSenha.Text))
+            if (string.IsNullOrEmpty(senha))
             {
                 MessageBox.Show(
                     "Digite sua senha.",
@@ -79,16 +41,56 @@ namespace TrevoOdontologia.Forms
                 return;
             }
 
-            MessageBox.Show(
-                "A tela está pronta. A autenticação será conectada ao banco de dados na próxima etapa.",
-                "Trevo Odontologia",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
-        }
+            try
+            {
+                bool loginValido = AutenticacaoService.ValidarLogin(
+                    usuario,
+                    senha,
+                    out var usuarioAutenticado);
 
-        private void btnSair_Click(object sender, EventArgs e)
-        {
-            Close();
+                if (loginValido && usuarioAutenticado != null)
+                {
+                    Hide();
+
+                    try
+                    {
+                        using (FrmPrincipal frmPrincipal = new FrmPrincipal())
+                        {
+                            frmPrincipal.ShowDialog();
+                        }
+                    }
+                    finally
+                    {
+                        if (!IsDisposed)
+                        {
+                            txtSenha.Clear();
+                            chkMostrarSenha.Checked = false;
+                            Show();
+                            Activate();
+                            txtUsuario.Focus();
+                        }
+                    }
+                }
+                else
+                {
+                    MessageBox.Show(
+                        "Usuário ou senha inválidos, ou usuário inativo.",
+                        "Falha no login",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+
+                    txtSenha.Clear();
+                    txtSenha.Focus();
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(
+                    "Não foi possível validar o login.\n\n" + ex.Message,
+                    "Erro de autenticação",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+            }
         }
 
         private void txtSenha_KeyDown(object sender, KeyEventArgs e)
@@ -98,6 +100,27 @@ namespace TrevoOdontologia.Forms
                 e.SuppressKeyPress = true;
                 btnEntrar.PerformClick();
             }
+        }
+
+        private void chkMostrarSenha_CheckedChanged(object sender, EventArgs e)
+        {
+            txtSenha.UseSystemPasswordChar = !chkMostrarSenha.Checked;
+        }
+
+        private void lnkEsqueciSenha_LinkClicked(
+            object sender,
+            LinkLabelLinkClickedEventArgs e)
+        {
+            MessageBox.Show(
+                "Entre em contato com o administrador do sistema para redefinir sua senha.",
+                "Recuperação de senha",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+        }
+
+        private void btnSair_Click(object sender, EventArgs e)
+        {
+            Close();
         }
     }
 }
