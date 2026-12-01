@@ -91,10 +91,10 @@ namespace TrevoOdontologia.Forms
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 54));
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 64));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 56));
 
             txtNomeModelo = new TextBox { Dock = DockStyle.Fill, Font = Tema.Fonte(12F, FontStyle.Bold), BorderStyle = BorderStyle.None, ForeColor = Tema.VerdeEscuro, Margin = new Padding(3, 8, 3, 3) };
             layout.Controls.Add(txtNomeModelo, 0, 0);
@@ -105,7 +105,8 @@ namespace TrevoOdontologia.Forms
             layout.Controls.Add(txtTexto, 0, 1);
             layout.SetColumnSpan(txtTexto, 2);
 
-            var botoesModelo = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 6, 0, 0) };
+            // Sem margem na célula: a margem padrão (3px) cortava a borda de baixo dos botões.
+            var botoesModelo = new FlowLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new Padding(0, 8, 0, 0), WrapContents = false };
             var btnSalvarModelo = Tema.Botao("Salvar modelo", false, 130);
             btnSalvarModelo.Margin = new Padding(0, 0, 8, 0);
             btnSalvarModelo.Click += (_, _) => SalvarModelo();

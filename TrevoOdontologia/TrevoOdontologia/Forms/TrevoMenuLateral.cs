@@ -82,12 +82,13 @@ namespace TrevoOdontologia.Forms
                 Padding = new Padding(8, 12, 8, 10)
             };
 
-            var marca = new Panel { Dock = DockStyle.Top, Height = 140, BackColor = Verde, Padding = new Padding(14, 0, 14, 4) };
+            var marca = new Panel { Dock = DockStyle.Top, Height = 140, BackColor = Verde, Padding = new Padding(0, 0, 0, 4) };
             var logo = new PictureBox
             {
                 Dock = DockStyle.Fill,
                 SizeMode = PictureBoxSizeMode.Zoom,
                 BackColor = Color.Transparent,
+                Padding = new Padding(16, 0, 16, 0),
                 // Trevo e letreiro TREVO recortados da logo original, em branco.
                 Image = Helpers.Logo.MarcaBranca()
             };
@@ -96,7 +97,10 @@ namespace TrevoOdontologia.Forms
             {
                 Text = "ODONTOLOGIA ESPECIALIZADA",
                 Dock = DockStyle.Bottom,
-                Height = 19,
+                Height = 20,
+                // Largura total do menu, sem quebrar linha (antes cortava em "ODONTOLOGIA").
+                AutoSize = false,
+                UseCompatibleTextRendering = false,
                 TextAlign = ContentAlignment.TopCenter,
                 ForeColor = Color.FromArgb(205, 230, 218),
                 Font = new Font("Segoe UI", 7F)
