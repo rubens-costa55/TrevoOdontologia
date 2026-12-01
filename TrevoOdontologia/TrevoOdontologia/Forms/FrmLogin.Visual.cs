@@ -20,18 +20,19 @@ namespace TrevoOdontologia.Forms
 
             // ---------- Lado da marca ----------
             pnlMarca.BackColor = Tema.VerdeEscuro;
-            picLogo.Image = Logo.TrevoBranco();
+            // A logo original, com as cores da marca, num cartão branco arredondado.
             picLogo.SizeMode = PictureBoxSizeMode.Zoom;
-            picLogo.Height = 130;
+            picLogo.Height = 300;
+            picLogo.Image = CartaoDaLogo();
 
-            lblNomeClinica.Text = "TREVO";
-            lblNomeClinica.Font = new Font("Georgia", 32F, FontStyle.Bold);
-            lblNomeClinica.Height = 64;
-            lblNomeClinica.TextAlign = ContentAlignment.BottomCenter;
+            // O nome já faz parte da logo.
+            lblNomeClinica.Visible = false;
+            lblNomeClinica.Height = 0;
 
-            lblDescricaoMarca.Text = "ODONTOLOGIA ESPECIALIZADA\n\nCuidado, organização e confiança\nem um só lugar.";
-            lblDescricaoMarca.Font = Tema.Fonte(10F);
-            lblDescricaoMarca.Height = 110;
+            lblDescricaoMarca.Text = "Cuidado, organização e confiança\nem um só lugar.";
+            lblDescricaoMarca.Font = Tema.Fonte(10.5F);
+            lblDescricaoMarca.Height = 70;
+            lblDescricaoMarca.Padding = new Padding(0, 18, 0, 0);
             lblDescricaoMarca.TextAlign = ContentAlignment.TopCenter;
 
             lblVersao.ForeColor = Color.FromArgb(170, 205, 188);
@@ -95,6 +96,29 @@ namespace TrevoOdontologia.Forms
             lblRodape.ForeColor = Tema.TextoSuave;
             AcceptButton = btnEntrar;
             Shown += (_, _) => (txtUsuario.Text == "" ? txtUsuario : txtSenha).Focus();
+        }
+
+        /// <summary>Desenha a logo completa dentro de um cartão branco com cantos arredondados.</summary>
+        private static Image? CartaoDaLogo()
+        {
+            if (Logo.Completa() is not { } logo) return null;
+
+            const int folga = 28, raio = 22;
+            var cartao = new Bitmap(logo.Width + folga * 2, logo.Height + folga * 2, PixelFormat.Format32bppArgb);
+            using var g = Graphics.FromImage(cartao);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+
+            using var caminho = new GraphicsPath();
+            int d = raio * 2, w = cartao.Width - 1, h = cartao.Height - 1;
+            caminho.AddArc(0, 0, d, d, 180, 90);
+            caminho.AddArc(w - d, 0, d, d, 270, 90);
+            caminho.AddArc(w - d, h - d, d, d, 0, 90);
+            caminho.AddArc(0, h - d, d, d, 90, 90);
+            caminho.CloseFigure();
+            g.FillPath(Brushes.White, caminho);
+            g.DrawImage(logo, folga, folga, logo.Width, logo.Height);
+            return cartao;
         }
 
         private void CentralizarMarca()

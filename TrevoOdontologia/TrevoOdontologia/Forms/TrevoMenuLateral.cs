@@ -82,26 +82,16 @@ namespace TrevoOdontologia.Forms
                 Padding = new Padding(8, 12, 8, 10)
             };
 
-            var marca = new Panel { Dock = DockStyle.Top, Height = 124, BackColor = Verde };
+            var marca = new Panel { Dock = DockStyle.Top, Height = 140, BackColor = Verde, Padding = new Padding(14, 0, 14, 4) };
             var logo = new PictureBox
             {
-                Size = new Size(64, 58),
-                Location = new Point((LarguraMenu - 16 - 64) / 2, 0),
+                Dock = DockStyle.Fill,
                 SizeMode = PictureBoxSizeMode.Zoom,
                 BackColor = Color.Transparent,
-                // Só o trevo, em branco, para ficar legível sobre o verde.
-                Image = Helpers.Logo.TrevoBranco()
+                // Trevo e letreiro TREVO recortados da logo original, em branco.
+                Image = Helpers.Logo.MarcaBranca()
             };
             marca.Controls.Add(logo);
-            marca.Controls.Add(new Label
-            {
-                Text = "TREVO",
-                Dock = DockStyle.Bottom,
-                Height = 34,
-                TextAlign = ContentAlignment.MiddleCenter,
-                ForeColor = Color.White,
-                Font = new Font("Georgia", 17F, FontStyle.Bold)
-            });
             marca.Controls.Add(new Label
             {
                 Text = "ODONTOLOGIA ESPECIALIZADA",
