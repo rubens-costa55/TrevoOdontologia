@@ -9,9 +9,10 @@ namespace TrevoOdontologia.Services
 {
     public static class AutenticacaoService
     {
-        private const string UsuarioAdministrador = "trevoadmin";
-        private const string SenhaAdministradorInicial = "Trevo@8520";
+        private const string UsuarioAdministrador = "admin";
+        private const string SenhaAdministradorInicial = "admin123";
 
+        /// <summary>Banco sem nenhum usuário: cria o administrador inicial (admin / admin123).</summary>
         public static void GarantirAdministradorInicial()
         {
             using SqliteConnection conexao = Database.ObterConexao();
@@ -21,12 +22,8 @@ namespace TrevoOdontologia.Services
 
             verificar.CommandText = @"
                 SELECT COUNT(*)
-                FROM Usuarios
-                WHERE Usuario = $usuario;
+                FROM Usuarios;
             ";
-
-            verificar.Parameters.AddWithValue(
-                "$usuario", UsuarioAdministrador);
 
             long quantidade = (long)verificar.ExecuteScalar()!;
 
