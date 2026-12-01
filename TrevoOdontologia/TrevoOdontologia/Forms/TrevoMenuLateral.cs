@@ -163,6 +163,7 @@ namespace TrevoOdontologia.Forms
                     ForeColor = Color.White,
                     Font = new Font("Segoe UI", 9F),
                     Cursor = Cursors.Hand,
+                    TabStop = false,
                     Margin = new Padding(0, 2, 0, 2)
                 };
                 botao.FlatAppearance.BorderSize = 0;
