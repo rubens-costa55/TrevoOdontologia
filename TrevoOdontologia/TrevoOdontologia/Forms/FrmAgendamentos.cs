@@ -7,6 +7,7 @@ using System.Windows.Forms;
 using TrevoOdontologia.Data;
 using TrevoOdontologia.Forms.Controles;
 using TrevoOdontologia.Helpers;
+using TrevoOdontologia.Services;
 
 namespace TrevoOdontologia.Forms
 {
@@ -47,6 +48,8 @@ namespace TrevoOdontologia.Forms
         public FrmAgendamentos() : base("Agenda", "Consultas por dia, semana ou em lista.")
         {
             AdicionarAcao("+  Nova consulta", (_, _) => NovaConsulta(null));
+            // Recurso opcional, ligado em Configurações > Clínica.
+            AdicionarAcao("Bloquear horário", (_, _) => NovoBloqueio(), false).Visible = Clinica.UsarBloqueios;
 
             // ---------- Filtros à esquerda ----------
             var lateral = Tema.Cartao(new Padding(14, 12, 14, 12));
@@ -93,6 +96,8 @@ namespace TrevoOdontologia.Forms
             calendario = new AgendaCalendario { Dock = DockStyle.Top };
             calendario.ItemClicado += id => { if (EditarConsulta(this, id)) Recarregar(); };
             calendario.HorarioClicado += quando => NovaConsulta(quando);
+            calendario.ItemMovido += MoverConsulta;
+            calendario.BloqueioClicado += ClicouBloqueio;
             areaCalendario.Controls.Add(calendario);
 
             // ---------- Lista ----------
@@ -305,12 +310,12 @@ namespace TrevoOdontologia.Forms
                               (string.IsNullOrEmpty(r.Field<string>("Cadeira")) ? "" : " · " + r.Field<string>("Cadeira")),
                     Cor = CorDoProfissional(r["ProfissionalId"]),
                     Status = r.Field<string>("Status") ?? ""
-                }));
+                }), BloqueiosDoPeriodo(inicio, fim));
             }
 
             int confirmadas = visiveis.Count(r => r.Field<string>("Status") == "Confirmada");
             lblResumo.Text = $"{visiveis.Count} consulta(s) no período  ·  {confirmadas} confirmada(s)" +
-                             (visao == Visao.Lista ? "" : "  ·  Clique num horário vazio para agendar.");
+                             (visao == Visao.Lista ? "" : "  ·  Clique num horário vazio para agendar ou arraste uma consulta para remarcar.");
         }
 
         private static int Minutos(string? hora)
@@ -319,6 +324,128 @@ namespace TrevoOdontologia.Forms
         private void NovaConsulta(DateTime? quando)
         {
             if (EditarConsulta(this, 0, quando)) Recarregar();
+        }
+
+        /// <summary>
+        /// Conflitos e bloqueios impedem o horário; fora do expediente do
+        /// profissional só pede confirmação. Devolve a mensagem de erro ou null.
+        /// </summary>
+        private static string? VerificarHorario(int id, DateTime data, int inicio, int duracao, int prof, string? cadeira, int pac)
+        {
+            string? erro = AgendaRegras.Conflito(id, data, inicio, duracao, prof, cadeira, pac)
+                           ?? AgendaRegras.Bloqueado(data, inicio, inicio + duracao, prof);
+            if (erro != null) return erro;
+
+            string? fora = AgendaRegras.ForaDoHorario(prof, data, inicio, inicio + duracao);
+            if (fora != null && !Tema.Confirmar(fora + "\n\nAgendar mesmo assim?"))
+                return "Escolha outro horário.";
+            return null;
+        }
+
+        /// <summary>Consulta arrastada no calendário: confere o novo horário e remarca.</summary>
+        private void MoverConsulta(int id, DateTime novoInicio)
+        {
+            var t = Db.Tabela(@"SELECT A.*, P.NomeCompleto FROM Agendamentos A JOIN Pacientes P ON P.Id = A.PacienteId
+                                WHERE A.Id = $id;", "$id", id);
+            if (t.Rows.Count == 0) return;
+            DataRow c = t.Rows[0];
+            int prof = c["ProfissionalId"] == DBNull.Value ? 0 : Convert.ToInt32(c["ProfissionalId"]);
+            int inicio = (int)novoInicio.TimeOfDay.TotalMinutes;
+            int duracao = Convert.ToInt32(c["DuracaoMinutos"]);
+
+            string? erro = VerificarHorario(id, novoInicio.Date, inicio, duracao, prof, c["Cadeira"] as string,
+                Convert.ToInt32(c["PacienteId"]));
+            if (erro != null)
+            {
+                if (erro != "Escolha outro horário.") Tema.Aviso("Não foi possível remarcar: " + erro);
+                Recarregar();
+                return;
+            }
+
+            string de = $"{Tema.DataBr(c["DataConsulta"])} às {c["Hora"]}";
+            string para = $"{novoInicio:dd/MM/yyyy} às {novoInicio:HH:mm}";
+            if (!Tema.Confirmar($"Remarcar a consulta de {c["NomeCompleto"]}?\n\nDe: {de}\nPara: {para}"))
+            {
+                Recarregar();
+                return;
+            }
+
+            Db.Executar(@"UPDATE Agendamentos SET DataConsulta = $d, Hora = $h, AtualizadoEm = CURRENT_TIMESTAMP
+                          WHERE Id = $id;", "$d", Db.Data(novoInicio), "$h", novoInicio.ToString("HH:mm"), "$id", id);
+            Recarregar();
+        }
+
+        // ================= Bloqueios (opcional) =================
+
+        private void NovoBloqueio()
+        {
+            var profs = Db.Tabela("SELECT Id, Nome FROM Profissionais WHERE Ativo = 1 AND Funcao = 'Dentista' ORDER BY Nome;");
+            var horas = Enumerable.Range(6 * 4, (22 - 6) * 4 + 1).Select(i => AgendaRegras.Hora(i * 15)).ToArray();
+
+            using var d = new DialogoCadastro("Bloquear horário");
+            var prof = d.ListaTabela("Profissional", profs, "Nome", "Id", null, permitirVazio: true);
+            var motivo = d.Lista("Motivo *", new[] { "Almoço", "Folga", "Férias", "Reunião", "Manutenção", "Feriado" }, "Almoço", editavel: true);
+            var de = d.Data("De *", dataBase);
+            var ate = d.Data("Até *", dataBase);
+            var ini = d.Lista("Das *", horas, "12:00");
+            var fim = d.Lista("Às *", horas, "13:00");
+            d.TextoBotaoSalvar = "Bloquear";
+            d.Validar = () =>
+            {
+                if (motivo.Text.Trim() == "") return "Informe o motivo.";
+                if (ate.Value.Date < de.Value.Date) return "A data final é anterior à inicial.";
+                if (AgendaRegras.Minutos(fim.Text) <= AgendaRegras.Minutos(ini.Text)) return "O horário final precisa ser depois do inicial.";
+                return null;
+            };
+            if (d.ShowDialog(this) != DialogResult.OK) return;
+
+            Db.Executar(@"INSERT INTO Bloqueios (ProfissionalId, DataInicio, DataFim, HoraInicio, HoraFim, Motivo)
+                          VALUES ($p, $de, $ate, $i, $f, $m);",
+                "$p", Db.Nulo(DialogoCadastro.IdSelecionado(prof)), "$de", Db.Data(de.Value), "$ate", Db.Data(ate.Value),
+                "$i", ini.Text, "$f", fim.Text, "$m", motivo.Text.Trim());
+            Recarregar();
+        }
+
+        private void ClicouBloqueio(int id)
+        {
+            var t = Db.Tabela(@"SELECT B.*, COALESCE(P.Nome, 'toda a clínica') AS Quem FROM Bloqueios B
+                                LEFT JOIN Profissionais P ON P.Id = B.ProfissionalId WHERE B.Id = $id;", "$id", id);
+            if (t.Rows.Count == 0) return;
+            DataRow b = t.Rows[0];
+            if (!Tema.Confirmar($"Bloqueio: {b["Motivo"]} ({b["Quem"]})\n" +
+                                $"{Tema.DataBr(b["DataInicio"])} a {Tema.DataBr(b["DataFim"])}, das {b["HoraInicio"]} às {b["HoraFim"]}.\n\n" +
+                                "Deseja remover este bloqueio?"))
+                return;
+            Db.Executar("DELETE FROM Bloqueios WHERE Id = $id;", "$id", id);
+            Recarregar();
+        }
+
+        /// <summary>Bloqueios do período, um por dia, respeitando o filtro de profissionais.</summary>
+        private List<BloqueioAgenda> BloqueiosDoPeriodo(DateTime inicio, DateTime fim)
+        {
+            var lista = new List<BloqueioAgenda>();
+            if (!Clinica.UsarBloqueios) return lista;
+
+            var t = Db.Tabela(@"SELECT B.*, COALESCE(P.Nome, '') AS Quem FROM Bloqueios B
+                                LEFT JOIN Profissionais P ON P.Id = B.ProfissionalId
+                                WHERE B.DataInicio <= $f AND B.DataFim >= $i;", "$i", Db.Data(inicio), "$f", Db.Data(fim));
+            foreach (DataRow b in t.Rows)
+            {
+                if (b["ProfissionalId"] != DBNull.Value && !ProfissionalMarcado(b["ProfissionalId"])) continue;
+                DateTime de = Tema.DataIso(b["DataInicio"]) ?? inicio, ate = Tema.DataIso(b["DataFim"]) ?? fim;
+                for (DateTime dia = de < inicio ? inicio : de; dia <= ate && dia <= fim; dia = dia.AddDays(1))
+                {
+                    lista.Add(new BloqueioAgenda
+                    {
+                        Id = Convert.ToInt32(b["Id"]),
+                        Data = dia,
+                        Inicio = AgendaRegras.Minutos(b["HoraInicio"] as string),
+                        Fim = AgendaRegras.Minutos(b["HoraFim"] as string),
+                        Texto = b["Motivo"] + (b["Quem"] is string q && q != "" ? " · " + q : "")
+                    });
+                }
+            }
+            return lista;
         }
 
         // ================= Janela de consulta (usada também por outras telas) =================
@@ -387,24 +514,8 @@ namespace TrevoOdontologia.Forms
                 if (cboStatus.Text is "Cancelada" or "Faltou") return null;
 
                 int inicio = Minutos(cboHora.Text);
-                int fim = inicio + int.Parse(cboDuracao.Text.Split(' ')[0]);
-                const string sobreposicao = @"
-                    AND DataConsulta = $data AND Id <> $id AND Status NOT IN ('Cancelada', 'Faltou')
-                    AND (CAST(substr(Hora,1,2) AS INTEGER) * 60 + CAST(substr(Hora,4,2) AS INTEGER)) < $fim
-                    AND (CAST(substr(Hora,1,2) AS INTEGER) * 60 + CAST(substr(Hora,4,2) AS INTEGER) + DuracaoMinutos) > $inicio;";
-                object[] p =
-                {
-                    "$data", Db.Data(dtp.Value), "$id", id, "$inicio", inicio, "$fim", fim,
-                    "$prof", prof, "$cad", cboCadeira.Text, "$pac", pac
-                };
-
-                if (Db.Numero("SELECT COUNT(*) FROM Agendamentos WHERE ProfissionalId = $prof" + sobreposicao, p) > 0)
-                    return "Esse profissional já tem uma consulta nesse horário.";
-                if (cboCadeira.Text != "" && Db.Numero("SELECT COUNT(*) FROM Agendamentos WHERE Cadeira = $cad" + sobreposicao, p) > 0)
-                    return cboCadeira.Text + " já está ocupada nesse horário.";
-                if (Db.Numero("SELECT COUNT(*) FROM Agendamentos WHERE PacienteId = $pac" + sobreposicao, p) > 0)
-                    return "Esse paciente já tem outra consulta nesse horário.";
-                return null;
+                int duracao = int.Parse(cboDuracao.Text.Split(' ')[0]);
+                return VerificarHorario(id, dtp.Value, inicio, duracao, prof, cboCadeira.Text, pac);
             };
 
             if (d.ShowDialog(dono) != DialogResult.OK) return false;

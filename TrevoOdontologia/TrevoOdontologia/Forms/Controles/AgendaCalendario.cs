@@ -23,6 +23,20 @@ namespace TrevoOdontologia.Forms.Controles
         internal int Faixa;
         internal int TotalFaixas = 1;
         internal RectangleF Area;
+
+        /// <summary>Consultas já realizadas, canceladas ou faltas não podem ser arrastadas.</summary>
+        public bool Movel => Status is not ("Realizada" or "Cancelada" or "Faltou");
+    }
+
+    /// <summary>Período bloqueado na agenda (almoço, folga, férias).</summary>
+    public class BloqueioAgenda
+    {
+        public int Id { get; set; }
+        public DateTime Data { get; set; }
+        public int Inicio { get; set; }
+        public int Fim { get; set; }
+        public string Texto { get; set; } = "";
+        internal RectangleF Area;
     }
 
     /// <summary>
@@ -43,9 +57,20 @@ namespace TrevoOdontologia.Forms.Controles
 
         private List<ItemAgenda> itens = new();
         private ItemAgenda? itemSobMouse;
+        private List<BloqueioAgenda> bloqueios = new();
+
+        // Arrastar para remarcar.
+        private ItemAgenda? candidato;
+        private Point pontoInicial;
+        private int deslocamento;
+        private bool arrastando, ignorarClique;
+        private (int dia, int minutos)? fantasma;
 
         public event Action<int>? ItemClicado;
         public event Action<DateTime>? HorarioClicado;
+        public event Action<int>? BloqueioClicado;
+        /// <summary>Consulta arrastada para outro dia/horário (id, novo início).</summary>
+        public event Action<int, DateTime>? ItemMovido;
 
         public AgendaCalendario()
         {
@@ -56,8 +81,9 @@ namespace TrevoOdontologia.Forms.Controles
             Height = AlturaCabecalho + (HoraFinal - HoraInicial) * AlturaHora + 1;
         }
 
-        public void Exibir(DateTime inicio, int dias, IEnumerable<ItemAgenda> consultas)
+        public void Exibir(DateTime inicio, int dias, IEnumerable<ItemAgenda> consultas, IEnumerable<BloqueioAgenda>? periodosBloqueados = null)
         {
+            bloqueios = periodosBloqueados?.ToList() ?? new List<BloqueioAgenda>();
             Inicio = inicio.Date;
             Dias = dias;
             itens = consultas.ToList();
@@ -154,6 +180,24 @@ namespace TrevoOdontologia.Forms.Controles
                 }
             }
 
+            // Bloqueios (almoço, folga...): faixa cinza listrada atrás das consultas.
+            using (var listras = new HatchBrush(HatchStyle.BackwardDiagonal, Color.FromArgb(215, 220, 217), Color.FromArgb(244, 246, 245)))
+            using (var fonteBloqueio = Tema.Fonte(8F, FontStyle.Italic))
+            {
+                foreach (var b in bloqueios)
+                {
+                    int d = (b.Data.Date - Inicio).Days;
+                    if (d < 0 || d >= Dias) continue;
+                    float y0 = AlturaCabecalho + (Math.Max(b.Inicio, HoraInicial * 60) - HoraInicial * 60) / 60f * AlturaHora;
+                    float y1 = AlturaCabecalho + (Math.Min(b.Fim, HoraFinal * 60) - HoraInicial * 60) / 60f * AlturaHora;
+                    if (y1 <= y0) continue;
+                    b.Area = new RectangleF(LarguraHoras + d * largura + 1, y0, largura - 2, y1 - y0);
+                    g.FillRectangle(listras, b.Area);
+                    TextRenderer.DrawText(g, "Bloqueado: " + b.Texto, fonteBloqueio, Rectangle.Round(new RectangleF(b.Area.X + 6, b.Area.Y + 3, b.Area.Width - 8, Math.Min(18, b.Area.Height))),
+                        Tema.TextoSuave, TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+                }
+            }
+
             // Consultas.
             using var fonteTitulo = Tema.Fonte(8.5F, FontStyle.Bold);
             foreach (var item in itens)
@@ -192,6 +236,20 @@ namespace TrevoOdontologia.Forms.Controles
                     areaTexto.Height -= 16;
                     TextRenderer.DrawText(g, item.Detalhe, Font, areaTexto, corTexto, flags | TextFormatFlags.WordBreak);
                 }
+            }
+
+            // Contorno de onde a consulta vai cair enquanto é arrastada.
+            if (arrastando && candidato != null && fantasma is { } alvo)
+            {
+                float fy = AlturaCabecalho + (alvo.minutos - HoraInicial * 60) / 60f * AlturaHora + 1;
+                var area = new RectangleF(LarguraHoras + alvo.dia * largura + 3, fy, largura - 6, Math.Max(20, candidato.Duracao / 60f * AlturaHora - 2));
+                using var fundoFantasma = new SolidBrush(Color.FromArgb(60, candidato.Cor));
+                using var contornoFantasma = new Pen(candidato.Cor, 2) { DashStyle = DashStyle.Dash };
+                g.FillRectangle(fundoFantasma, area);
+                g.DrawRectangle(contornoFantasma, area.X, area.Y, area.Width, area.Height);
+                TextRenderer.DrawText(g, $"{Inicio.AddDays(alvo.dia):ddd dd/MM} às {alvo.minutos / 60:00}:{alvo.minutos % 60:00}",
+                    fonteTitulo, Rectangle.Round(new RectangleF(area.X + 6, area.Y + 3, area.Width - 8, 18)),
+                    ControlPaint.Dark(candidato.Cor, 0.3f), TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
             }
 
             // Cabeçalho com os dias: desenhado por último e sempre no topo visível,
@@ -233,9 +291,50 @@ namespace TrevoOdontologia.Forms.Controles
         private ItemAgenda? ItemEm(Point p)
             => p.Y <= TopoVisivel + AlturaCabecalho ? null : itens.LastOrDefault(i => i.Area.Contains(p));
 
+        private BloqueioAgenda? BloqueioEm(Point p)
+            => p.Y <= TopoVisivel + AlturaCabecalho ? null : bloqueios.LastOrDefault(b => b.Area.Contains(p));
+
+        /// <summary>Dia e minuto (de 15 em 15) correspondentes a um ponto da grade.</summary>
+        private (int dia, int minutos)? Posicao(Point p, int deslocamentoMinutos = 0)
+        {
+            if (p.X <= LarguraHoras) return null;
+            int dia = (int)((p.X - LarguraHoras) / LarguraDia);
+            if (dia < 0 || dia >= Dias) return null;
+            int minutos = HoraInicial * 60 + (int)((p.Y - AlturaCabecalho) / (float)AlturaHora * 60) - deslocamentoMinutos;
+            minutos = (int)Math.Round(minutos / 15.0) * 15;
+            return (dia, Math.Clamp(minutos, HoraInicial * 60, HoraFinal * 60 - 15));
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left) return;
+            var item = ItemEm(e.Location);
+            if (item == null || !item.Movel) return;
+
+            // Guarda onde o bloco foi "pego" para ele não pular ao arrastar.
+            candidato = item;
+            pontoInicial = e.Location;
+            deslocamento = (int)((e.Y - item.Area.Y) / AlturaHora * 60);
+        }
+
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+
+            if (candidato != null && e.Button == MouseButtons.Left)
+            {
+                if (!arrastando && (Math.Abs(e.X - pontoInicial.X) > 6 || Math.Abs(e.Y - pontoInicial.Y) > 6))
+                    arrastando = true;
+                if (arrastando)
+                {
+                    fantasma = Posicao(e.Location, deslocamento);
+                    Cursor = Cursors.SizeAll;
+                    Invalidate();
+                    return;
+                }
+            }
+
             var item = ItemEm(e.Location);
             Cursor = item != null || (e.Y > AlturaCabecalho && e.X > LarguraHoras) ? Cursors.Hand : Cursors.Default;
             if (item != itemSobMouse)
@@ -243,6 +342,30 @@ namespace TrevoOdontologia.Forms.Controles
                 itemSobMouse = item;
                 Invalidate();
             }
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (arrastando && candidato != null && fantasma is { } destino)
+            {
+                ignorarClique = true;
+                DateTime novo = Inicio.AddDays(destino.dia).AddMinutes(destino.minutos);
+                bool mudou = novo.Date != candidato.Data.Date || destino.minutos != candidato.InicioMinutos;
+                int id = candidato.Id;
+                LimparArraste();
+                if (mudou) ItemMovido?.Invoke(id, novo);
+                return;
+            }
+            LimparArraste();
+        }
+
+        private void LimparArraste()
+        {
+            candidato = null;
+            arrastando = false;
+            fantasma = null;
+            Invalidate();
         }
 
         protected override void OnMouseLeave(EventArgs e)
@@ -254,6 +377,7 @@ namespace TrevoOdontologia.Forms.Controles
         protected override void OnMouseClick(MouseEventArgs e)
         {
             base.OnMouseClick(e);
+            if (ignorarClique) { ignorarClique = false; return; }
             if (e.Button != MouseButtons.Left) return;
 
             var item = ItemEm(e.Location);
@@ -263,14 +387,19 @@ namespace TrevoOdontologia.Forms.Controles
                 return;
             }
 
-            if (e.Y <= TopoVisivel + AlturaCabecalho || e.Y <= AlturaCabecalho || e.X <= LarguraHoras) return;
-            int dia = (int)((e.X - LarguraHoras) / LarguraDia);
-            if (dia < 0 || dia >= Dias) return;
+            if (e.Y <= TopoVisivel + AlturaCabecalho || e.Y <= AlturaCabecalho) return;
+
+            var bloqueio = BloqueioEm(e.Location);
+            if (bloqueio != null)
+            {
+                BloqueioClicado?.Invoke(bloqueio.Id);
+                return;
+            }
 
             // Arredonda para o quarto de hora clicado.
-            int minutos = HoraInicial * 60 + (int)((e.Y - AlturaCabecalho) / (float)AlturaHora * 60);
-            minutos = minutos / 15 * 15;
-            HorarioClicado?.Invoke(Inicio.AddDays(dia).AddMinutes(minutos));
+            if (Posicao(e.Location) is not { } pos) return;
+            int minutos = HoraInicial * 60 + (int)((e.Y - AlturaCabecalho) / (float)AlturaHora * 60) / 15 * 15;
+            HorarioClicado?.Invoke(Inicio.AddDays(pos.dia).AddMinutes(minutos));
         }
     }
 }

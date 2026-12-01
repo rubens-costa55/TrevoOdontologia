@@ -1,9 +1,13 @@
-using System;
+﻿using System;
+using System.Collections.Generic;
 using System.Data;
+using System.Drawing;
+using System.Linq;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using TrevoOdontologia.Data;
 using TrevoOdontologia.Helpers;
+using TrevoOdontologia.Services;
 
 namespace TrevoOdontologia.Forms
 {
@@ -26,6 +30,11 @@ namespace TrevoOdontologia.Forms
         {
             AdicionarAcao("+  Novo profissional", (_, _) => Editar(0));
             AdicionarAcao("Ativar / Inativar", (_, _) => AlternarAtivo(), false);
+            AdicionarAcao("Horários de atendimento", (_, _) =>
+            {
+                if (IdSelecionado() == 0) Tema.Aviso("Selecione um profissional na tabela.");
+                else EditarHorarios(IdSelecionado());
+            }, false);
             AdicionarAcao("Editar", (_, _) =>
             {
                 if (IdSelecionado() == 0) Tema.Aviso("Selecione um profissional na tabela.");
@@ -157,6 +166,90 @@ namespace TrevoOdontologia.Forms
 
             Db.Executar("UPDATE Profissionais SET Ativo = $a WHERE Id = $id;", "$a", ativo ? 0 : 1, "$id", id);
             Carregar();
+        }
+
+        /// <summary>Janela com os dias da semana e o horário de atendimento de cada dia.</summary>
+        private void EditarHorarios(int id)
+        {
+            string nome = Convert.ToString(Db.Escalar("SELECT Nome FROM Profissionais WHERE Id = $id;", "$id", id)) ?? "";
+            var atuais = AgendaRegras.Horarios(id);
+            var horas = Enumerable.Range(6 * 4, (22 - 6) * 4 + 1).Select(i => AgendaRegras.Hora(i * 15)).ToArray();
+
+            using var f = new Form
+            {
+                Text = "Trevo Odontologia - Horários de atendimento",
+                Icon = Logo.Icone() ?? Icon,
+                StartPosition = FormStartPosition.CenterParent,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                MaximizeBox = false,
+                MinimizeBox = false,
+                ShowInTaskbar = false,
+                BackColor = Color.White,
+                Font = Tema.Fonte(9.5F),
+                ClientSize = new Size(470, 470)
+            };
+            var topo = new Panel { Dock = DockStyle.Top, Height = 58, BackColor = Tema.Verde };
+            topo.Controls.Add(new Label { Text = "Horários de " + nome, AutoSize = true, Location = new Point(20, 15), Font = Tema.Fonte(13F, FontStyle.Bold), ForeColor = Color.White });
+
+            var tabela = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, Padding = new Padding(20, 12, 20, 0) };
+            tabela.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140));
+            tabela.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
+            tabela.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 40));
+            tabela.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
+            tabela.Controls.Add(new Label { Text = "Deixe tudo desmarcado para não restringir a agenda.", AutoSize = true, ForeColor = Tema.TextoSuave, Margin = new Padding(0, 0, 0, 10) }, 0, 0);
+            tabela.SetColumnSpan(tabela.Controls[0], 4);
+
+            var linhas = new List<(CheckBox dia, ComboBox ini, ComboBox fim)>();
+            // Segunda a sábado e, por último, domingo.
+            foreach (int dia in new[] { 1, 2, 3, 4, 5, 6, 0 })
+            {
+                bool atende = atuais.TryGetValue(dia, out var h);
+                var chk = new CheckBox { Text = AgendaRegras.DiasSemana[dia], AutoSize = true, Checked = atende, Margin = new Padding(0, 8, 0, 0), Tag = dia };
+                var ini = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 90 };
+                var fim = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 90 };
+                ini.Items.AddRange(horas);
+                fim.Items.AddRange(horas);
+                ini.SelectedItem = atende ? h.inicio : (dia == 6 ? "08:00" : "08:00");
+                fim.SelectedItem = atende ? h.fim : (dia == 6 ? "12:00" : "18:00");
+                if (ini.SelectedIndex < 0) ini.SelectedItem = "08:00";
+                if (fim.SelectedIndex < 0) fim.SelectedItem = "18:00";
+                void Habilitar() => ini.Enabled = fim.Enabled = chk.Checked;
+                chk.CheckedChanged += (_, _) => Habilitar();
+                Habilitar();
+
+                int linha = tabela.RowCount++;
+                tabela.Controls.Add(chk, 0, linha + 1);
+                tabela.Controls.Add(ini, 1, linha + 1);
+                tabela.Controls.Add(new Label { Text = "às", AutoSize = true, Margin = new Padding(8, 8, 0, 0), ForeColor = Tema.TextoSuave }, 2, linha + 1);
+                tabela.Controls.Add(fim, 3, linha + 1);
+                linhas.Add((chk, ini, fim));
+            }
+
+            var rodape = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 60, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(16, 12, 16, 12), BackColor = Tema.Fundo };
+            var salvar = Tema.Botao("Salvar", true, 110);
+            var cancelar = Tema.Botao("Cancelar", false, 110);
+            cancelar.DialogResult = DialogResult.Cancel;
+            salvar.Click += (_, _) =>
+            {
+                foreach (var (dia, ini, fim) in linhas)
+                    if (dia.Checked && AgendaRegras.Minutos(fim.Text) <= AgendaRegras.Minutos(ini.Text))
+                    {
+                        Tema.Aviso($"{dia.Text}: o horário final precisa ser depois do inicial.");
+                        return;
+                    }
+                f.DialogResult = DialogResult.OK;
+            };
+            rodape.Controls.Add(salvar);
+            rodape.Controls.Add(cancelar);
+            f.Controls.Add(tabela);
+            f.Controls.Add(topo);
+            f.Controls.Add(rodape);
+            f.CancelButton = cancelar;
+
+            if (f.ShowDialog(this) != DialogResult.OK) return;
+            AgendaRegras.SalvarHorarios(id, linhas.Where(l => l.dia.Checked)
+                .Select(l => ((int)l.dia.Tag!, l.ini.Text, l.fim.Text)));
+            Tema.Info("Horários salvos. A agenda vai avisar quando uma consulta for marcada fora deles.");
         }
 
         /// <summary>Profissionais ativos para listas de seleção (Id, Nome).</summary>
