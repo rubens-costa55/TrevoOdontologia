@@ -10,6 +10,7 @@ namespace TrevoOdontologia.Forms
         public FrmLogin()
         {
             InitializeComponent();
+            AplicarVisual();
         }
 
         private void btnEntrar_Click(object sender, EventArgs e)
