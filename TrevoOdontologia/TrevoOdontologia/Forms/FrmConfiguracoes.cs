@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Data;
 using System.Drawing;
 using System.Linq;
@@ -21,6 +21,7 @@ namespace TrevoOdontologia.Forms
         public FrmConfiguracoes() : base("Configurações", "Usuários, permissões de acesso e tabela de procedimentos.")
         {
             AdicionarAcao("Alterar minha senha", (_, _) => AlterarMinhaSenha(), false);
+            AdicionarAcao("Carregar dados de exemplo", (_, _) => CarregarExemplos(), false);
 
             var abas = new TabControl { Dock = DockStyle.Fill, Font = Tema.Fonte(9.5F), Padding = new Point(16, 6) };
             Corpo.Controls.Add(abas);
@@ -268,6 +269,29 @@ namespace TrevoOdontologia.Forms
 
             AutenticacaoService.DefinirSenha(usuario.Id, nova.Text);
             Tema.Info("Senha alterada com sucesso.");
+        }
+
+        private void CarregarExemplos()
+        {
+            if (DadosExemplo.JaCarregados())
+            {
+                Tema.Info("Os dados de exemplo já foram carregados neste banco.");
+                return;
+            }
+            if (!Tema.Confirmar("Carregar dados fictícios para teste?\n\n" +
+                    "Serão criados 5 pacientes, 3 dentistas, consultas de hoje e dos próximos dias, " +
+                    "planos de tratamento, odontograma e lançamentos financeiros."))
+                return;
+
+            try
+            {
+                Tema.Info(DadosExemplo.Carregar());
+                CarregarProcedimentos();
+            }
+            catch (Exception ex)
+            {
+                Tema.Erro("Não foi possível carregar os dados de exemplo.", ex);
+            }
         }
 
         // ================= Perfis =================
