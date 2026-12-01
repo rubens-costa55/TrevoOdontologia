@@ -13,6 +13,9 @@ namespace TrevoOdontologia.Forms
     public partial class FrmPacientes : Form
     {
         private int pacienteSelecionadoId;
+        // Id do paciente carregado pelo botão Editar. Só ele decide se
+        // o Salvar faz UPDATE; clicar em outra linha não muda a edição.
+        private int pacienteEmEdicaoId;
         private Button btnEditar = null!;
         private Button btnVerTodos = null!;
         private bool carregandoSelecao;
@@ -29,6 +32,7 @@ namespace TrevoOdontologia.Forms
         public FrmPacientes()
         {
             InitializeComponent();
+            TrevoMenuLateral.Aplicar(this, "Pacientes");
             ConfigurarTela();
             CarregarPacientes();
         }
@@ -561,6 +565,7 @@ namespace TrevoOdontologia.Forms
                     return;
                 }
 
+                pacienteEmEdicaoId = id;
                 txtNome.Text = TextoColuna(leitor, "NomeCompleto");
                 txtCPF.Text = TextoColuna(leitor, "CPF");
                 txtTelefone.Text = TextoColuna(leitor, "Telefone");
@@ -673,7 +678,7 @@ namespace TrevoOdontologia.Forms
                           AND TRIM(CPF) <> '';";
 
                     verificar.Parameters.AddWithValue("$cpf", cpf);
-                    verificar.Parameters.AddWithValue("$id", pacienteSelecionadoId);
+                    verificar.Parameters.AddWithValue("$id", pacienteEmEdicaoId);
 
                     if (Convert.ToInt64(verificar.ExecuteScalar()) > 0)
                     {
@@ -688,7 +693,7 @@ namespace TrevoOdontologia.Forms
 
                 using SqliteCommand comando = conexao.CreateCommand();
 
-                if (pacienteSelecionadoId == 0)
+                if (pacienteEmEdicaoId == 0)
                 {
                     comando.CommandText = @"
                         INSERT INTO Pacientes
@@ -725,7 +730,7 @@ namespace TrevoOdontologia.Forms
                         WHERE Id = $id
                           AND Ativo = 1;";
 
-                    comando.Parameters.AddWithValue("$id", pacienteSelecionadoId);
+                    comando.Parameters.AddWithValue("$id", pacienteEmEdicaoId);
                 }
 
                 comando.Parameters.AddWithValue("$nome", txtNome.Text.Trim());
@@ -755,7 +760,7 @@ namespace TrevoOdontologia.Forms
 
                 int afetadas = comando.ExecuteNonQuery();
 
-                if (pacienteSelecionadoId != 0 && afetadas == 0)
+                if (pacienteEmEdicaoId != 0 && afetadas == 0)
                 {
                     MessageBox.Show(
                         "O paciente não foi atualizado. Verifique se ele ainda está ativo.",
@@ -766,7 +771,7 @@ namespace TrevoOdontologia.Forms
                 }
 
                 MessageBox.Show(
-                    pacienteSelecionadoId == 0
+                    pacienteEmEdicaoId == 0
                         ? "Paciente cadastrado com sucesso."
                         : "Cadastro do paciente atualizado com sucesso.",
                     "Trevo Odontologia",
@@ -883,6 +888,7 @@ namespace TrevoOdontologia.Forms
         private void LimparCampos()
         {
             pacienteSelecionadoId = 0;
+            pacienteEmEdicaoId = 0;
 
             txtNome.Clear();
             txtCPF.Clear();

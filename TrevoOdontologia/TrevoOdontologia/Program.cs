@@ -1,9 +1,9 @@
-
+Ôªø
 using System;
 using System.Windows.Forms;
 using TrevoOdontologia.Data;
-using TrevoOdontologia.Forms;
 using TrevoOdontologia.Services;
+using TrevoOdontologia.Forms;
 
 namespace TrevoOdontologia
 {
@@ -12,14 +12,15 @@ namespace TrevoOdontologia
         [STAThread]
         static void Main()
         {
-            ApplicationConfiguration.Initialize();
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
 
             try
             {
-                // Cria o banco e as tabelas necess·rias.
+                // Cria o banco e as tabelas necess√°rias.
                 Database.Inicializar();
 
-                // Cadastra o administrador apenas se ele n„o existir.
+                // Garante que exista um administrador inicial.
                 AutenticacaoService.GarantirAdministradorInicial();
 
                 // Abre a tela de carregamento.
@@ -28,9 +29,9 @@ namespace TrevoOdontologia
             catch (Exception ex)
             {
                 MessageBox.Show(
-                    "N„o foi possÌvel iniciar o Trevo Odontologia.\n\n" +
+                    "N√£o foi poss√≠vel iniciar o Trevo Odontologia.\n\n" +
                     ex.Message,
-                    "Erro de inicializaÁ„o",
+                    "Erro de inicializa√ß√£o",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
             }

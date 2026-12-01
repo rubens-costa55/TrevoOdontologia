@@ -50,26 +50,36 @@ namespace TrevoOdontologia.Forms
 
                 if (loginValido && usuarioAutenticado != null)
                 {
+                    // Mantém o Login oculto durante a sessão.
+                    // O Dashboard é aberto sem ShowDialog para manter o loop de mensagens
+                    // ativo enquanto os módulos são alternados.
                     Hide();
 
-                    try
+                    FrmPrincipal frmPrincipal = new FrmPrincipal();
+                    frmPrincipal.FormClosed += (s, args) =>
                     {
-                        using (FrmPrincipal frmPrincipal = new FrmPrincipal())
+                        if (IsDisposed)
+                            return;
+
+                        if (frmPrincipal.VoltarParaLogin)
                         {
-                            frmPrincipal.ShowDialog();
-                        }
-                    }
-                    finally
-                    {
-                        if (!IsDisposed)
-                        {
+                            // Encerrou a sessão: volta para o login.
                             txtSenha.Clear();
-                            chkMostrarSenha.Checked = false;
                             Show();
                             Activate();
                             txtUsuario.Focus();
                         }
-                    }
+                        else
+                        {
+                            // Fechou a janela principal: encerra o sistema.
+                            Close();
+                        }
+                    };
+
+                    frmPrincipal.StartPosition = FormStartPosition.CenterScreen;
+                    frmPrincipal.WindowState = FormWindowState.Maximized;
+                    frmPrincipal.Show();
+                    frmPrincipal.Activate();
                 }
                 else
                 {

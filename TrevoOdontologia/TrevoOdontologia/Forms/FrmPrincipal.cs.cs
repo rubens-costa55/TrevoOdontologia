@@ -10,9 +10,16 @@ namespace TrevoOdontologia.Forms
         private readonly Color verdePrincipal = Color.FromArgb(21, 94, 72);
         private bool configurandoDashboard;
 
+        /// <summary>
+        /// Verdadeiro quando o usuário escolheu "Sair" (encerrar a sessão).
+        /// O login usa isso para reaparecer em vez de fechar o sistema.
+        /// </summary>
+        public bool VoltarParaLogin { get; private set; }
+
         public FrmPrincipal()
         {
             InitializeComponent();
+            TrevoNavegacao.RegistrarDashboard(this);
 
             lblData.Text = DateTime.Now.ToString("dd/MM/yyyy");
             pnlConteudo.Resize += pnlConteudo_Resize;
@@ -168,81 +175,37 @@ namespace TrevoOdontologia.Forms
 
         private void btnDashboard_Click(object sender, EventArgs e)
         {
-            ConfigurarDashboard();
-
-            lblBoasVindas.Visible = true;
-            lblDescricaoDashboard.Visible = true;
-            pnlIndicadorAgendamentos.Visible = true;
-            pnlIndicadorPacientes.Visible = true;
-            pnlIndicadorFinanceiro.Visible = true;
-
-            MostrarPagina(
-                "Dashboard",
-                "Bem-vindo ao painel de gestão.\r\n" +
-                "Utilize o menu lateral para acessar os módulos do consultório.");
+            TrevoNavegacao.Abrir(this, "Dashboard");
         }
 
         private void btnAgendamentos_Click(object sender, EventArgs e)
         {
-            OcultarIndicadores();
-
-            MostrarPagina(
-                "Agendamentos",
-                "A agenda de consultas, horários e profissionais será disponibilizada nesta área.");
+            TrevoNavegacao.Abrir(this, "Agendamentos");
         }
 
         private void btnPacientes_Click(object sender, EventArgs e)
         {
-            using (FrmPacientes frmPacientes = new FrmPacientes())
-            {
-                Hide();
-
-                try
-                {
-                    frmPacientes.ShowDialog();
-                }
-                finally
-                {
-                    Show();
-                    Activate();
-                }
-            }
+            TrevoNavegacao.Abrir(this, "Pacientes");
         }
 
         private void btnProntuarios_Click(object sender, EventArgs e)
         {
-            OcultarIndicadores();
-
-            MostrarPagina(
-                "Prontuários",
-                "Os prontuários e registros dos atendimentos serão disponibilizados nesta área.");
+            TrevoNavegacao.Abrir(this, "Prontuários");
         }
 
         private void btnOdontograma_Click(object sender, EventArgs e)
         {
-            OcultarIndicadores();
-
-            MostrarPagina(
-                "Odontograma",
-                "O odontograma para registrar as condições dentárias será disponibilizado nesta área.");
+            TrevoNavegacao.Abrir(this, "Odontograma");
         }
 
         private void btnFinanceiro_Click(object sender, EventArgs e)
         {
-            OcultarIndicadores();
-
-            MostrarPagina(
-                "Financeiro",
-                "Os pagamentos, despesas e relatórios financeiros serão disponibilizados nesta área.");
+            TrevoNavegacao.Abrir(this, "Financeiro");
         }
 
         private void btnConfiguracoes_Click(object sender, EventArgs e)
         {
-            OcultarIndicadores();
-
-            MostrarPagina(
-                "Configurações",
-                "As configurações da clínica e o gerenciamento de usuários serão disponibilizados nesta área.");
+            TrevoNavegacao.Abrir(this, "Configurações");
         }
 
         private void OcultarIndicadores()
@@ -263,7 +226,10 @@ namespace TrevoOdontologia.Forms
                 MessageBoxIcon.Question);
 
             if (resposta == DialogResult.Yes)
+            {
+                VoltarParaLogin = true;
                 Close();
+            }
         }
     }
 }
