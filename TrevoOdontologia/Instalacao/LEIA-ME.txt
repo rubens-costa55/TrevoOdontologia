@@ -1,0 +1,43 @@
+TREVO ODONTOLOGIA - COMO INSTALAR
+=================================
+
+1. EXTRAIR O ARQUIVO
+   Clique com o botão direito no arquivo .zip e escolha "Extrair tudo...".
+   Depois clique em "Extrair".
+
+2. INSTALAR
+   Abra a pasta extraída e dê dois cliques em INSTALAR.bat.
+
+   Se aparecer a tela azul "O Windows protegeu o computador":
+   clique em "Mais informações" e depois em "Executar assim mesmo".
+   (Isso aparece porque o programa é novo e não foi comprado de uma loja.
+   É seguro.)
+
+   O programa é instalado, um atalho "Trevo Odontologia" é criado na
+   área de trabalho e o sistema abre sozinho.
+
+3. PRIMEIRO ACESSO
+   Usuário: admin
+   Senha:   admin123
+
+   Logo em seguida, o sistema pede para criar uma senha nova.
+   Ela precisa ter pelo menos 8 caracteres, com letras e números.
+   ANOTE ESSA SENHA EM UM LUGAR SEGURO.
+
+4. BACKUP
+   Na primeira vez, o sistema pergunta onde guardar os backups.
+   Se aparecer Google Drive ou OneDrive, escolha essa opção: assim a
+   cópia fica guardada também na internet.
+   O backup é feito sozinho, uma vez por dia, ao abrir o sistema.
+
+5. PRIMEIROS AJUSTES
+   - Configurações > Clínica: preencha nome, CNPJ, endereço e telefone
+     (aparecem nos orçamentos, receitas, atestados e recibos).
+   - Profissionais: cadastre os dentistas e os horários de atendimento.
+   - Configurações > Usuários: crie um usuário para cada pessoa da equipe.
+
+ATUALIZAÇÕES
+   Quando receber uma versão nova, feche o programa e faça os passos 1 e 2
+   de novo. Os pacientes, a agenda e o financeiro continuam como estão.
+
+Depois de instalada, a pasta extraída e o arquivo .zip podem ser apagados.

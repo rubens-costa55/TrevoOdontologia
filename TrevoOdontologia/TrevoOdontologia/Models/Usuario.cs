@@ -12,5 +12,8 @@ namespace TrevoOdontologia.Models
         public string Perfil { get; set; } = Perfis.Administrador;
 
         public bool Ativo { get; set; } = true;
+
+        /// <summary>Senha provisória (inicial ou redefinida pelo administrador): trocar ao entrar.</summary>
+        public bool TrocarSenha { get; set; }
     }
 }

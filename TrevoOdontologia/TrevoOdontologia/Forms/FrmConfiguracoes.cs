@@ -315,8 +315,10 @@ namespace TrevoOdontologia.Forms
                               ?? (senha.Text != confirmar.Text ? "As senhas não conferem." : null);
             if (d.ShowDialog(this) != DialogResult.OK) return;
 
-            AutenticacaoService.DefinirSenha(id, senha.Text);
-            Tema.Info("Senha redefinida.");
+            // Se for outra pessoa, a senha é provisória: ela cria a própria ao entrar.
+            bool provisoria = id != Sessao.Usuario?.Id;
+            AutenticacaoService.DefinirSenha(id, senha.Text, provisoria);
+            Tema.Info(provisoria ? "Senha redefinida. No próximo acesso, o usuário vai criar uma senha própria." : "Senha redefinida.");
         }
 
         private void AlternarUsuario(int id)

@@ -42,11 +42,12 @@ namespace TrevoOdontologia.Helpers
         private static Bitmap? Carregar()
         {
             if (original != null) return original;
-            string caminho = Path.Combine(AppContext.BaseDirectory, "Assets", "TrevoLogo.jpeg");
-            if (!File.Exists(caminho)) return null;
+            // A logo vai embutida no próprio .exe (recurso), sem depender de arquivo ao lado.
+            using Stream? fluxo = typeof(Logo).Assembly.GetManifestResourceStream("TrevoOdontologia.Assets.TrevoLogo.jpeg");
+            if (fluxo == null) return null;
             try
             {
-                using var arquivo = new Bitmap(caminho);
+                using var arquivo = new Bitmap(fluxo);
                 original = arquivo.Clone(new Rectangle(0, 0, arquivo.Width, arquivo.Height), PixelFormat.Format32bppArgb);
                 return original;
             }

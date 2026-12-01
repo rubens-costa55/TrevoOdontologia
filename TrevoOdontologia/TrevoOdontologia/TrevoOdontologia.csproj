@@ -7,6 +7,10 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationIcon>Assets\Trevo.ico</ApplicationIcon>
+    <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages>
+    <Version>1.0.0</Version>
+    <Product>Trevo Odontologia</Product>
+    <Company>Trevo Odontologia</Company>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,9 +24,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Update="Assets\TrevoLogo.jpeg">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
+    <EmbeddedResource Include="Assets\TrevoLogo.jpeg" LogicalName="TrevoOdontologia.Assets.TrevoLogo.jpeg" />
   </ItemGroup>
 
 </Project>

@@ -165,9 +165,11 @@ namespace TrevoOdontologia.Forms
             Corpo.Controls.Add(faixaBackup);
             corpo.BringToFront();
 
-            Load += (_, _) =>
+            Load += (_, _) => Recarregar();
+            Shown += (_, _) =>
             {
-                Recarregar();
+                // Primeiro uso: pergunta onde guardar os backups (nuvem, se houver).
+                if (!EscolhaPastaBackup.JaEscolhida) EscolhaPastaBackup.Perguntar(this);
                 BackupDiario();
             };
             // Ao voltar de outro módulo, atualiza os números.

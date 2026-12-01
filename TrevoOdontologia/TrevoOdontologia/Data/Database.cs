@@ -59,6 +59,7 @@ namespace TrevoOdontologia.Data
                 // Colunas adicionadas depois da primeira versão do banco.
                 AdicionarColuna(conexao, transacao, "Usuarios", "Perfil", "TEXT NOT NULL DEFAULT 'Administrador'");
                 AdicionarColuna(conexao, transacao, "Usuarios", "Email", "TEXT NULL");
+                AdicionarColuna(conexao, transacao, "Usuarios", "TrocarSenha", "INTEGER NOT NULL DEFAULT 0");
                 AdicionarColuna(conexao, transacao, "Pacientes", "Convenio", "TEXT NULL");
                 AdicionarColuna(conexao, transacao, "Agendamentos", "ProfissionalId", "INTEGER NULL REFERENCES Profissionais(Id)");
                 AdicionarColuna(conexao, transacao, "Agendamentos", "Cadeira", "TEXT NULL");

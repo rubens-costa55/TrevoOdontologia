@@ -51,6 +51,13 @@ namespace TrevoOdontologia.Forms
 
                 if (loginValido && usuarioAutenticado != null)
                 {
+                    if (usuarioAutenticado.TrocarSenha && !CriarSenhaPropria(usuarioAutenticado, senha))
+                    {
+                        txtSenha.Clear();
+                        txtSenha.Focus();
+                        return;
+                    }
+
                     // Mantém o Login oculto durante a sessão.
                     // O Dashboard é aberto sem ShowDialog para manter o loop de mensagens
                     // ativo enquanto os módulos são alternados.
@@ -105,6 +112,38 @@ namespace TrevoOdontologia.Forms
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
             }
+        }
+
+        /// <summary>
+        /// Primeiro acesso (ou senha redefinida pelo administrador): obriga a criar uma
+        /// senha pessoal antes de entrar. Cancelar volta para o login.
+        /// </summary>
+        private bool CriarSenhaPropria(Models.Usuario usuario, string senhaProvisoria)
+        {
+            MessageBox.Show(
+                "Bem-vindo(a) ao Trevo Odontologia!\n\n" +
+                "Por segurança, crie agora uma senha pessoal para o usuário \"" + usuario.UsuarioLogin + "\".\n" +
+                "Ela precisa ter pelo menos 8 caracteres, com letras e números.\n\n" +
+                "Anote a nova senha em um lugar seguro.",
+                "Criar nova senha",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
+
+            using var d = new Helpers.DialogoCadastro("Criar nova senha");
+            var nova = d.Senha("Nova senha *");
+            var confirmar = d.Senha("Confirmar nova senha *");
+            d.TextoBotaoSalvar = "Entrar";
+            d.Validar = () =>
+            {
+                if (nova.Text == senhaProvisoria) return "A nova senha precisa ser diferente da senha atual.";
+                return AutenticacaoService.ValidarForcaSenha(nova.Text)
+                       ?? (nova.Text != confirmar.Text ? "As senhas não conferem." : null);
+            };
+            if (d.ShowDialog(this) != DialogResult.OK) return false;
+
+            AutenticacaoService.DefinirSenha(usuario.Id, nova.Text);
+            usuario.TrocarSenha = false;
+            return true;
         }
 
         private void txtSenha_KeyDown(object sender, KeyEventArgs e)

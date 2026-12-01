@@ -37,9 +37,9 @@ namespace TrevoOdontologia.Services
 
             inserir.CommandText = @"
                 INSERT INTO Usuarios
-                    (Nome, Usuario, SenhaHash, SenhaSalt, Ativo, Perfil)
+                    (Nome, Usuario, SenhaHash, SenhaSalt, Ativo, Perfil, TrocarSenha)
                 VALUES
-                    ($nome, $usuario, $hash, $salt, 1, 'Administrador');
+                    ($nome, $usuario, $hash, $salt, 1, 'Administrador', 1);
             ";
 
             inserir.Parameters.AddWithValue("$nome", "Administrador");
@@ -70,7 +70,7 @@ namespace TrevoOdontologia.Services
             using SqliteCommand comando = conexao.CreateCommand();
 
             comando.CommandText = @"
-                SELECT Id, Nome, Usuario, SenhaHash, SenhaSalt, Ativo, Perfil
+                SELECT Id, Nome, Usuario, SenhaHash, SenhaSalt, Ativo, Perfil, TrocarSenha
                 FROM Usuarios
                 WHERE Usuario = $usuario
                 LIMIT 1;
@@ -90,6 +90,7 @@ namespace TrevoOdontologia.Services
             string salt = leitor.GetString(4);
             bool ativo = leitor.GetInt32(5) == 1;
             string perfil = leitor.IsDBNull(6) ? Perfis.Administrador : leitor.GetString(6);
+            bool trocarSenha = !leitor.IsDBNull(7) && leitor.GetInt32(7) == 1;
 
             if (!ativo)
                 return false;
@@ -103,28 +104,32 @@ namespace TrevoOdontologia.Services
                 Nome = nome,
                 UsuarioLogin = usuarioBanco,
                 Perfil = perfil,
-                Ativo = ativo
+                Ativo = ativo,
+                TrocarSenha = trocarSenha
             };
 
             return true;
         }
-        /// <summary>Cria um usuário novo com a senha informada.</summary>
+        /// <summary>Cria um usuário novo; a senha é provisória e será trocada no primeiro acesso.</summary>
         public static void CriarUsuario(string nome, string login, string? email, string perfil, string senha)
         {
             var credenciais = SegurancaSenha.GerarHash(senha);
             Db.Executar(@"
-                INSERT INTO Usuarios (Nome, Usuario, Email, Perfil, SenhaHash, SenhaSalt, Ativo)
-                VALUES ($nome, $usuario, $email, $perfil, $hash, $salt, 1);",
+                INSERT INTO Usuarios (Nome, Usuario, Email, Perfil, SenhaHash, SenhaSalt, Ativo, TrocarSenha)
+                VALUES ($nome, $usuario, $email, $perfil, $hash, $salt, 1, 1);",
                 "$nome", nome.Trim(), "$usuario", login.Trim(), "$email", Db.Nulo(email),
                 "$perfil", perfil, "$hash", credenciais.Hash, "$salt", credenciais.Salt);
         }
 
-        /// <summary>Troca a senha de um usuário.</summary>
-        public static void DefinirSenha(int usuarioId, string novaSenha)
+        /// <summary>
+        /// Troca a senha de um usuário. Com <paramref name="provisoria"/>, o usuário
+        /// terá de criar uma senha própria no próximo acesso.
+        /// </summary>
+        public static void DefinirSenha(int usuarioId, string novaSenha, bool provisoria = false)
         {
             var credenciais = SegurancaSenha.GerarHash(novaSenha);
-            Db.Executar("UPDATE Usuarios SET SenhaHash = $hash, SenhaSalt = $salt WHERE Id = $id;",
-                "$hash", credenciais.Hash, "$salt", credenciais.Salt, "$id", usuarioId);
+            Db.Executar("UPDATE Usuarios SET SenhaHash = $hash, SenhaSalt = $salt, TrocarSenha = $t WHERE Id = $id;",
+                "$hash", credenciais.Hash, "$salt", credenciais.Salt, "$t", provisoria ? 1 : 0, "$id", usuarioId);
         }
 
         /// <summary>Regra mínima de senha: 8 caracteres, com letra e número.</summary>
