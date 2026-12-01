@@ -97,7 +97,7 @@ namespace TrevoOdontologia.Forms
             {
                 Width = largura,
                 Font = Tema.Fonte(10F),
-                PlaceholderText = "🔍  " + dica,
+                PlaceholderText = dica,
                 Margin = new Padding(0, 4, 12, 0)
             };
             var timer = new System.Windows.Forms.Timer { Interval = 300 };

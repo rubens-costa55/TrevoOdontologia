@@ -142,6 +142,25 @@ namespace TrevoOdontologia.Forms
             pnlBotoes.Controls.Add(btnVerTodos);
             pnlBotoes.Controls.SetChildIndex(btnVerTodos, 1);
 
+            // Abre a ficha completa (prontuário, odontograma, tratamentos...).
+            var btnProntuario = new Button
+            {
+                Name = "btnProntuario",
+                Text = "Abrir prontuário",
+                Width = 140,
+                Height = 36,
+                BackColor = VerdeTrevo,
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                Margin = new Padding(0, 0, 10, 0)
+            };
+            btnProntuario.FlatAppearance.BorderSize = 0;
+            btnProntuario.Click += (_, _) => AbrirProntuario();
+            pnlBotoes.Controls.Add(btnProntuario);
+            pnlBotoes.Controls.SetChildIndex(btnProntuario, 2);
+            dgvPacientes.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) AbrirProntuario(); };
+
             btnNovo.BackColor = Color.FromArgb(230, 238, 234);
             btnNovo.ForeColor = VerdeTrevo;
             btnNovo.FlatStyle = FlatStyle.Flat;
@@ -213,8 +232,8 @@ namespace TrevoOdontologia.Forms
                             : Convert.ToInt64(leitor.GetValue(0));
 
                         linha["Nome"] = ValorLeitor(leitor, 1);
-                        linha["CPF"] = ValorLeitor(leitor, 2);
-                        linha["Nascimento"] = ValorLeitor(leitor, 3);
+                        linha["CPF"] = Helpers.Tema.FormatarCpf(ValorLeitor(leitor, 2));
+                        linha["Nascimento"] = Helpers.Tema.DataBr(ValorLeitor(leitor, 3));
                         linha["Telefone"] = ValorLeitor(leitor, 4);
 
                         tabela.Rows.Add(linha);
@@ -519,6 +538,18 @@ namespace TrevoOdontologia.Forms
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
             }
+        }
+
+        private void AbrirProntuario()
+        {
+            int id = ObterPacienteSelecionado();
+            if (id <= 0)
+            {
+                MessageBox.Show("Selecione um paciente na tabela.", "Trevo Odontologia",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            TrevoNavegacao.AbrirProntuario(this, id);
         }
 
         private void btnEditar_Click(object? sender, EventArgs e)

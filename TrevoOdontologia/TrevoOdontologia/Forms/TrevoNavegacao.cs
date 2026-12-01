@@ -11,7 +11,13 @@ namespace TrevoOdontologia.Forms
 
         public static void RegistrarDashboard(FrmPrincipal dashboard) { _dashboard = dashboard; }
 
-        public static void Abrir(Form origem, string destino)
+        /// <summary>Abre o prontuário de um paciente já na aba indicada.</summary>
+        public static void AbrirProntuario(Form origem, int pacienteId, string aba = "Resumo")
+            => Abrir(origem, "Prontuários", () => new FrmProntuarios("Prontuários", aba, pacienteId));
+
+        public static void Abrir(Form origem, string destino) => Abrir(origem, destino, null);
+
+        private static void Abrir(Form origem, string destino, Func<Form?>? fabrica)
         {
             if (origem == null || origem.IsDisposed || _trocandoTela) return;
             if (origem is FrmPrincipal principal) _dashboard = principal;
@@ -30,7 +36,7 @@ namespace TrevoOdontologia.Forms
             }
 
             Form? novaTela;
-            try { novaTela = CriarTela(destino); }
+            try { novaTela = fabrica != null ? fabrica() : CriarTela(destino); }
             catch (Exception ex)
             {
                 MessageBox.Show("Não foi possível criar " + destino + ".\n\n" + ex.Message,
@@ -107,12 +113,12 @@ namespace TrevoOdontologia.Forms
                 case "Agenda": return new FrmAgendamentos();
                 case "Pacientes": return new FrmPacientes();
                 case "Prontuários":
-                case "Prontuario": return new FrmProntuarios();
-                case "Odontograma": return new FrmOdontograma();
-                case "Tratamentos": return new FrmTratamentos();
+                case "Prontuario": return new FrmProntuarios("Prontuários", "Resumo");
+                case "Odontograma": return new FrmProntuarios("Odontograma", "Odontograma");
+                case "Tratamentos": return new FrmProntuarios("Tratamentos", "Tratamentos");
                 case "Profissionais": return new FrmProfissionais();
                 case "Financeiro": return new FrmFinanceiro();
-                case "Documentos": return new FrmDocumentos();
+                case "Documentos": return new FrmProntuarios("Documentos", "Documentos");
                 case "Comunicação": return new FrmComunicacao();
                 case "Relatórios": return new FrmRelatorios();
                 case "Configurações": return new FrmConfiguracoes();
