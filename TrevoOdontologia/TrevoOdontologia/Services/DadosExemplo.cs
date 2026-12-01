@@ -13,13 +13,24 @@ namespace TrevoOdontologia.Services
         // Marca usada para não carregar os exemplos duas vezes.
         private const string Marcador = "[dados de exemplo]";
 
-        public static bool JaCarregados()
+        private static bool PacientesCarregados()
             => Db.Numero("SELECT COUNT(*) FROM Pacientes WHERE Observacoes = $m;", "$m", Marcador) > 0;
+
+        private static bool TemMateriais() => Db.Numero("SELECT COUNT(*) FROM Materiais;") > 0;
+
+        public static bool JaCarregados() => PacientesCarregados() && TemMateriais();
 
         public static string Carregar()
         {
             if (JaCarregados())
                 return "Os dados de exemplo já foram carregados antes.";
+
+            // Quem carregou os exemplos antes do módulo de estoque recebe só os materiais.
+            if (PacientesCarregados())
+            {
+                Materiais();
+                return "Materiais de exemplo adicionados ao Estoque.";
+            }
 
             DateTime hoje = DateTime.Today;
 
@@ -84,8 +95,34 @@ namespace TrevoOdontologia.Services
             Despesa("Materiais odontológicos", "Materiais", 780, hoje.AddDays(-5));
             Despesa("Laboratório de prótese", "Laboratório", 450, hoje.AddDays(-1));
 
+            if (!TemMateriais()) Materiais();
+
             return "Dados de exemplo carregados: 5 pacientes, 3 dentistas, 9 consultas, " +
-                   "planos de tratamento, odontograma e lançamentos financeiros.";
+                   "planos de tratamento, odontograma, lançamentos financeiros e materiais no estoque.";
+        }
+
+        private static void Materiais()
+        {
+            (string nome, string categoria, string unidade, double quantidade, double minimo)[] itens =
+            {
+                ("Luvas de procedimento (M)", "Descartáveis", "caixa", 12, 5),
+                ("Máscaras descartáveis", "Descartáveis", "caixa", 3, 4),
+                ("Sugadores descartáveis", "Descartáveis", "pacote", 8, 3),
+                ("Anestésico lidocaína 2%", "Anestésicos", "caixa", 2, 3),
+                ("Resina composta A2", "Resinas e restauradores", "tubo", 6, 2),
+                ("Limas endodônticas K #15-40", "Endodontia", "kit", 0, 1),
+                ("Fio dental", "Higiene e limpeza", "un", 40, 10),
+                ("Álcool 70%", "Higiene e limpeza", "frasco", 5, 2)
+            };
+            foreach (var m in itens)
+            {
+                long id = Db.Inserir("INSERT INTO Materiais (Nome, Categoria, Unidade, Quantidade, Minimo) VALUES ($n, $c, $u, $q, $m);",
+                    "$n", m.nome, "$c", m.categoria, "$u", m.unidade, "$q", m.quantidade, "$m", m.minimo);
+                if (m.quantidade > 0)
+                    Db.Executar(@"INSERT INTO MovimentacoesEstoque (MaterialId, Data, Tipo, Quantidade, Observacao, Usuario)
+                                  VALUES ($id, $d, 'Entrada', $q, 'Estoque inicial (exemplo)', 'Sistema');",
+                        "$id", id, "$d", Db.Data(DateTime.Today.AddDays(-10)), "$q", m.quantidade);
+            }
         }
 
         // ================= Auxiliares =================

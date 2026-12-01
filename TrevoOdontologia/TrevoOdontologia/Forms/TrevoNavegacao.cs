@@ -118,6 +118,7 @@ namespace TrevoOdontologia.Forms
                 case "Tratamentos": return new FrmProntuarios("Tratamentos", "Tratamentos");
                 case "Profissionais": return new FrmProfissionais();
                 case "Financeiro": return new FrmFinanceiro();
+                case "Estoque": return new FrmEstoque();
                 case "Documentos": return new FrmProntuarios("Documentos", "Documentos");
                 case "Comunicação": return new FrmComunicacao();
                 case "Relatórios": return new FrmRelatorios();
