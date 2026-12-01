@@ -3,7 +3,10 @@ using System.Data;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using System.Diagnostics;
+using System.Threading.Tasks;
 using TrevoOdontologia.Data;
+using TrevoOdontologia.Forms.Controles;
 using TrevoOdontologia.Helpers;
 using TrevoOdontologia.Services;
 
@@ -28,6 +31,7 @@ namespace TrevoOdontologia.Forms
         private readonly Button btnIniciar;
         private int proximoId, proximoPaciente;
         private DateTime diaAgenda = DateTime.Today;
+        private readonly FaixaAviso faixaBackup = new();
 
         public FrmPrincipal() : base("Dashboard", "")
         {
@@ -148,9 +152,14 @@ namespace TrevoOdontologia.Forms
 
             Corpo.Controls.Add(corpo);
             Corpo.Controls.Add(cards);
+            Corpo.Controls.Add(faixaBackup);
             corpo.BringToFront();
 
-            Load += (_, _) => Recarregar();
+            Load += (_, _) =>
+            {
+                Recarregar();
+                BackupDiario();
+            };
             // Ao voltar de outro módulo, atualiza os números.
             VisibleChanged += (_, _) => { if (Visible && IsHandleCreated) Recarregar(); };
         }
@@ -277,6 +286,43 @@ namespace TrevoOdontologia.Forms
             Db.Executar(@"UPDATE Agendamentos SET Status = 'Em andamento', AtualizadoEm = CURRENT_TIMESTAMP
                           WHERE Id = $id AND Status IN ('Agendada', 'Confirmada');", "$id", proximoId);
             TrevoNavegacao.AbrirProntuario(this, proximoPaciente, "Prontuário");
+        }
+
+        // ================= Backup diário =================
+
+        /// <summary>No primeiro acesso do dia, faz o backup em segundo plano e avisa na faixa.</summary>
+        private void BackupDiario()
+        {
+            if (BackupService.FeitoHoje) return;
+
+            faixaBackup.Mostrar(FaixaAviso.Tipo.Info, "⏳  Fazendo o backup diário dos dados...");
+            Task.Run(() => BackupService.Fazer()).ContinueWith(t =>
+            {
+                if (IsDisposed || !IsHandleCreated) return;
+                BeginInvoke(() =>
+                {
+                    if (t.IsFaulted)
+                    {
+                        string erro = t.Exception?.GetBaseException().Message ?? "";
+                        faixaBackup.Mostrar(FaixaAviso.Tipo.Alerta,
+                            "⚠  Não foi possível fazer o backup de hoje: " + erro,
+                            ("Tentar de novo", BackupDiario));
+                        return;
+                    }
+                    string arquivo = t.Result;
+                    faixaBackup.Mostrar(FaixaAviso.Tipo.Sucesso,
+                        $"✔  Backup realizado hoje às {DateTime.Now:HH:mm}. " +
+                        "Sugerimos guardar uma cópia na nuvem (Google Drive, OneDrive) ou num pendrive.",
+                        ("Abrir pasta", () => MostrarArquivo(arquivo)));
+                });
+            });
+        }
+
+        /// <summary>Abre o Explorer com o arquivo selecionado.</summary>
+        public static void MostrarArquivo(string arquivo)
+        {
+            try { Process.Start("explorer.exe", $"/select,\"{arquivo}\""); }
+            catch (Exception ex) { Tema.Erro("Não foi possível abrir a pasta.", ex); }
         }
 
         private void Sair()

@@ -16,6 +16,8 @@ namespace TrevoOdontologia.Forms
         private readonly DataGridView gradeUsuarios;
         private readonly DataGridView gradeProcedimentos;
         private readonly ComboBox cboPerfil;
+        private readonly Label lblBackupPasta, lblBackupUltimo;
+        private readonly DataGridView gradeBackups;
         private readonly CheckedListBox lstModulos;
 
         public FrmConfiguracoes() : base("Configurações", "Usuários, permissões de acesso e tabela de procedimentos.")
@@ -86,8 +88,37 @@ namespace TrevoOdontologia.Forms
             gradeProcedimentos.CellPainting += (_, e) => Tema.PintarStatus(gradeProcedimentos, e, "Status");
             gradeProcedimentos.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) ComProcedimento(EditarProcedimento); };
 
+            // ---------- Backup ----------
+            var abaBackup = NovaAba(abas, "Backup");
+            var infoBackup = Tema.Cartao(new Padding(18, 12, 18, 12));
+            infoBackup.Dock = DockStyle.Top;
+            infoBackup.Height = 96;
+            lblBackupPasta = Tema.Rotulo("", 9.5F);
+            lblBackupPasta.Location = new Point(18, 14);
+            lblBackupUltimo = Tema.Rotulo("", 9.5F, FontStyle.Bold);
+            lblBackupUltimo.Location = new Point(18, 40);
+            var dicaBackup = Tema.Rotulo(
+                $"O backup é feito automaticamente no primeiro acesso de cada dia e os últimos {BackupService.QuantidadeGuardada} são guardados. " +
+                "Ele fica neste computador: guarde uma cópia na nuvem (Google Drive, OneDrive) ou num pendrive.",
+                8.5F, cor: Tema.TextoSuave);
+            dicaBackup.Location = new Point(18, 66);
+            infoBackup.Controls.AddRange(new Control[] { lblBackupPasta, lblBackupUltimo, dicaBackup });
+
+            var barraB = BarraBotoes(abaBackup);
+            barraB.Padding = new Padding(0, 10, 0, 8);
+            barraB.Height = 56;
+            Botao(barraB, "Fazer backup agora", true, (_, _) => FazerBackupAgora());
+            Botao(barraB, "Abrir pasta", false, (_, _) => FrmPrincipal.MostrarArquivo(BackupService.Listar().FirstOrDefault()?.FullName ?? BackupService.Pasta));
+            Botao(barraB, "Alterar pasta...", false, (_, _) => AlterarPastaBackup());
+            Botao(barraB, "Restaurar selecionado", false, (_, _) => RestaurarSelecionado());
+            Botao(barraB, "Restaurar de arquivo...", false, (_, _) => RestaurarDeArquivo());
+            gradeBackups = CriarGrade(abaBackup);
+            abaBackup.Controls.Add(infoBackup);
+            infoBackup.SendToBack();
+
             Load += (_, _) =>
             {
+                CarregarBackups();
                 CarregarUsuarios();
                 CarregarProcedimentos();
                 cboPerfil.SelectedIndex = 1; // Dentista
@@ -291,6 +322,106 @@ namespace TrevoOdontologia.Forms
             catch (Exception ex)
             {
                 Tema.Erro("Não foi possível carregar os dados de exemplo.", ex);
+            }
+        }
+
+        // ================= Backup =================
+
+        private void CarregarBackups()
+        {
+            lblBackupPasta.Text = "Pasta: " + BackupService.Pasta;
+            lblBackupUltimo.Text = BackupService.Ultimo is { } u
+                ? "Último backup: " + u.ToString("dd/MM/yyyy 'às' HH:mm")
+                : "Nenhum backup feito ainda.";
+            lblBackupUltimo.ForeColor = BackupService.Ultimo is { } d && d > DateTime.Now.AddDays(-2) ? Tema.Verde : Tema.Vermelho;
+
+            var t = new DataTable();
+            t.Columns.Add("Id", typeof(string));
+            t.Columns.Add("Arquivo", typeof(string));
+            t.Columns.Add("Data", typeof(string));
+            t.Columns.Add("Tamanho", typeof(string));
+            foreach (var f in BackupService.Listar())
+                t.Rows.Add(f.FullName, f.Name, f.LastWriteTime.ToString("dd/MM/yyyy HH:mm"),
+                    f.Length < 1024 * 1024 ? $"{f.Length / 1024.0:N0} KB" : $"{f.Length / 1048576.0:N1} MB");
+            gradeBackups.DataSource = t;
+            Tema.Colunas(gradeBackups, ("Arquivo", "Arquivo"), ("Data", "Data"), ("Tamanho", "Tamanho"));
+            gradeBackups.ClearSelection();
+        }
+
+        private void FazerBackupAgora()
+        {
+            try
+            {
+                Cursor = Cursors.WaitCursor;
+                string arquivo = BackupService.Fazer();
+                Cursor = Cursors.Default;
+                CarregarBackups();
+                if (MessageBox.Show(
+                        "Backup realizado!\n\nSugerimos que guarde uma cópia em nuvem (Google Drive, OneDrive) " +
+                        "ou num pendrive, para não perder os dados se este computador tiver algum problema.\n\n" +
+                        "Deseja abrir a pasta do backup agora?",
+                        "Trevo Odontologia", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                    FrmPrincipal.MostrarArquivo(arquivo);
+            }
+            catch (Exception ex)
+            {
+                Cursor = Cursors.Default;
+                Tema.Erro("Não foi possível fazer o backup.", ex);
+            }
+        }
+
+        private void AlterarPastaBackup()
+        {
+            using var pasta = new FolderBrowserDialog
+            {
+                Description = "Escolha a pasta onde os backups serão guardados",
+                UseDescriptionForTitle = true,
+                SelectedPath = BackupService.Pasta
+            };
+            if (pasta.ShowDialog(this) != DialogResult.OK) return;
+            BackupService.Pasta = pasta.SelectedPath;
+            CarregarBackups();
+            Tema.Info("Pasta alterada. Os próximos backups serão guardados nela.");
+        }
+
+        private void RestaurarSelecionado()
+        {
+            if (gradeBackups.CurrentRow == null || gradeBackups.SelectedRows.Count == 0)
+            {
+                Tema.Aviso("Selecione um backup na lista.");
+                return;
+            }
+            Restaurar((string)gradeBackups.CurrentRow.Cells["Id"].Value);
+        }
+
+        private void RestaurarDeArquivo()
+        {
+            using var abrir = new OpenFileDialog { Filter = "Backup do Trevo (*.zip)|*.zip", Title = "Escolha o arquivo de backup" };
+            if (abrir.ShowDialog(this) == DialogResult.OK) Restaurar(abrir.FileName);
+        }
+
+        private void Restaurar(string arquivo)
+        {
+            if (MessageBox.Show(
+                    $"Restaurar o backup \"{System.IO.Path.GetFileName(arquivo)}\"?\n\n" +
+                    "TODOS os dados atuais (pacientes, agenda, prontuários, financeiro e documentos) serão substituídos " +
+                    "pelos dados deste backup.\n\nAntes disso, uma cópia dos dados atuais será guardada na pasta de backup. " +
+                    "O sistema será reiniciado ao final.",
+                    "Restaurar backup", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                return;
+
+            try
+            {
+                Cursor = Cursors.WaitCursor;
+                BackupService.Restaurar(arquivo);
+                Cursor = Cursors.Default;
+                Tema.Info("Dados restaurados com sucesso. O sistema será reiniciado.");
+                Application.Restart();
+            }
+            catch (Exception ex)
+            {
+                Cursor = Cursors.Default;
+                Tema.Erro("Não foi possível restaurar o backup. Se algo tiver sido alterado, use o backup \"_antes_restauracao\" da pasta para voltar.", ex);
             }
         }
 

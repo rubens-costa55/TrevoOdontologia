@@ -14,7 +14,7 @@ namespace TrevoOdontologia.Data
                     Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                     "TrevoOdontologia");
 
-        private static readonly string CaminhoBanco = Path.Combine(
+        public static readonly string CaminhoBanco = Path.Combine(
             PastaBanco,
             "trevo.db");
 
@@ -34,6 +34,13 @@ namespace TrevoOdontologia.Data
             Directory.CreateDirectory(PastaBanco);
             return new SqliteConnection(StringConexao);
         }
+
+        public static string? LerConfiguracao(string chave)
+            => Db.Escalar("SELECT Valor FROM Configuracoes WHERE Chave = $c;", "$c", chave) as string;
+
+        public static void GravarConfiguracao(string chave, string? valor)
+            => Db.Executar(@"INSERT INTO Configuracoes (Chave, Valor) VALUES ($c, $v)
+                             ON CONFLICT (Chave) DO UPDATE SET Valor = excluded.Valor;", "$c", chave, "$v", valor);
 
         public static void Inicializar()
         {
@@ -250,6 +257,13 @@ namespace TrevoOdontologia.Data
                 Id INTEGER PRIMARY KEY AUTOINCREMENT,
                 Nome TEXT NOT NULL UNIQUE,
                 Texto TEXT NOT NULL
+            );
+
+            -- Preferências do sistema (pasta de backup, último backup...).
+            CREATE TABLE IF NOT EXISTS Configuracoes
+            (
+                Chave TEXT PRIMARY KEY,
+                Valor TEXT NULL
             );
 
             CREATE TABLE IF NOT EXISTS MensagensEnviadas
