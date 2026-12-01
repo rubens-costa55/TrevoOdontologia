@@ -102,17 +102,18 @@ namespace TrevoOdontologia.Forms
         {
             Hide();
 
-            try
+            // O login é aberto como janela normal (não ShowDialog): ele se
+            // esconde enquanto o Dashboard está aberto, e esconder uma janela
+            // modal a encerra, o que fechava o sistema logo após o login.
+            // A splash continua sendo a janela principal (oculta) e só fecha,
+            // encerrando o programa, quando o login for fechado.
+            var frmLogin = new FrmLogin();
+            frmLogin.FormClosed += (_, _) =>
             {
-                using (FrmLogin frmLogin = new FrmLogin())
-                {
-                    frmLogin.ShowDialog();
-                }
-            }
-            finally
-            {
+                frmLogin.Dispose();
                 Close();
-            }
+            };
+            frmLogin.Show();
         }
 
         private void FrmSplash_FormClosed(
