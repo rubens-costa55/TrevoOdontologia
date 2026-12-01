@@ -1,468 +1,442 @@
-﻿
-using System;
+﻿using System;
+using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
-using Microsoft.Data.Sqlite;
 using TrevoOdontologia.Data;
+using TrevoOdontologia.Forms.Controles;
+using TrevoOdontologia.Helpers;
 
 namespace TrevoOdontologia.Forms
 {
-    public partial class FrmAgendamentos : Form
+    public class FrmAgendamentos : TelaTrevo
     {
-        private readonly Color verde = Color.FromArgb(21, 94, 72);
-        private int consultaId;
-        private bool carregando;
+        public static readonly string[] Status =
+            { "Agendada", "Confirmada", "Em andamento", "Realizada", "Faltou", "Cancelada" };
 
-        public FrmAgendamentos()
+        public static readonly string[] Cadeiras = { "Cadeira 1", "Cadeira 2", "Cadeira 3" };
+
+        private static readonly Color[] Paleta =
         {
-            InitializeComponent();
-            TrevoMenuLateral.Aplicar(this, "Agendamentos");
-            ConfigurarTabela();
-            CarregarPacientes();
-            PrepararHorarios();
-            LimparFormulario();
-            CarregarConsultas();
-        }
+            Color.FromArgb(46, 139, 87), Color.FromArgb(52, 110, 200), Color.FromArgb(220, 120, 30),
+            Color.FromArgb(150, 80, 190), Color.FromArgb(200, 70, 110), Color.FromArgb(30, 150, 160),
+            Color.FromArgb(120, 130, 40)
+        };
 
-        private void ConfigurarTabela()
+        private enum Visao { Dia, Semana, Lista }
+
+        private Visao visao = Visao.Semana;
+        private DateTime dataBase = DateTime.Today;
+
+        private readonly CheckedListBox lstProfissionais;
+        private readonly CheckedListBox lstCadeiras;
+        private readonly CheckBox chkCanceladas;
+        private readonly TextBox txtPesquisa;
+        private readonly Label lblPeriodo;
+        private readonly Panel areaCalendario;
+        private readonly AgendaCalendario calendario;
+        private readonly Panel areaLista;
+        private readonly DataGridView grade;
+        private readonly Label lblResumo;
+        private readonly List<Button> botoesVisao = new();
+
+        private DataTable profissionais = new();
+        private bool carregando = true;
+
+        public FrmAgendamentos() : base("Agenda", "Consultas por dia, semana ou em lista.")
         {
-            dgvConsultas.ReadOnly = true;
-            dgvConsultas.AllowUserToAddRows = false;
-            dgvConsultas.AllowUserToDeleteRows = false;
-            dgvConsultas.MultiSelect = false;
-            dgvConsultas.SelectionMode =
-                DataGridViewSelectionMode.FullRowSelect;
-            dgvConsultas.AutoSizeColumnsMode =
-                DataGridViewAutoSizeColumnsMode.Fill;
-            dgvConsultas.RowHeadersVisible = false;
-            dgvConsultas.BackgroundColor = Color.White;
-            dgvConsultas.EnableHeadersVisualStyles = false;
+            AdicionarAcao("+  Nova consulta", (_, _) => NovaConsulta(null));
 
-            dgvConsultas.ColumnHeadersDefaultCellStyle.BackColor = verde;
-            dgvConsultas.ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
-            dgvConsultas.ColumnHeadersDefaultCellStyle.Font =
-                new Font("Segoe UI", 9F, FontStyle.Bold);
+            // ---------- Filtros à esquerda ----------
+            var lateral = Tema.Cartao(new Padding(14, 12, 14, 12));
+            lateral.Dock = DockStyle.Left;
+            lateral.Width = 220;
+            lateral.Margin = Padding.Empty;
 
-            dgvConsultas.DefaultCellStyle.SelectionBackColor =
-                Color.FromArgb(210, 235, 220);
-            dgvConsultas.DefaultCellStyle.SelectionForeColor = Color.Black;
+            var fluxo = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false };
+            lateral.Controls.Add(fluxo);
 
-            dgvConsultas.CellDoubleClick +=
-                DgvConsultas_CellDoubleClick;
-        }
+            fluxo.Controls.Add(Tema.Rotulo("Profissionais", 9.5F, FontStyle.Bold));
+            lstProfissionais = NovaLista(fluxo, 190);
+            fluxo.Controls.Add(Espaco());
+            fluxo.Controls.Add(Tema.Rotulo("Cadeiras", 9.5F, FontStyle.Bold));
+            lstCadeiras = NovaLista(fluxo, 80);
+            foreach (string c in Cadeiras) lstCadeiras.Items.Add(c, true);
+            fluxo.Controls.Add(Espaco());
+            chkCanceladas = new CheckBox { Text = "Mostrar canceladas e faltas", AutoSize = true, Font = Tema.Fonte(8.5F), ForeColor = Tema.TextoSuave };
+            chkCanceladas.CheckedChanged += (_, _) => Recarregar();
+            fluxo.Controls.Add(chkCanceladas);
 
-        private void InicializarDados()
-        {
-            // Reservado para futuras inicializações.
-        }
-
-        private void CarregarPacientes()
-        {
-            using var conexao = Database.ObterConexao();
-            conexao.Open();
-
-            using var cmd = conexao.CreateCommand();
-            cmd.CommandText = @"
-                SELECT Id, NomeCompleto
-                FROM Pacientes
-                WHERE Ativo = 1
-                ORDER BY NomeCompleto;";
-
-            using var leitor = cmd.ExecuteReader();
-            var tabela = new DataTable();
-            tabela.Load(leitor);
-
-            cboPaciente.DataSource = tabela;
-            cboPaciente.DisplayMember = "NomeCompleto";
-            cboPaciente.ValueMember = "Id";
-            cboPaciente.SelectedIndex = -1;
-        }
-
-        private void PrepararHorarios()
-        {
-            cboHorario.Items.Clear();
-
-            for (int minutos = 7 * 60;
-                 minutos <= 20 * 60 + 45;
-                 minutos += 15)
+            // ---------- Barra de navegação ----------
+            var barra = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 48, WrapContents = false, Padding = new Padding(14, 4, 0, 6), BackColor = Tema.Fundo };
+            BotaoBarra(barra, "Hoje", () => { dataBase = DateTime.Today; Recarregar(); }, 70);
+            BotaoBarra(barra, "‹", () => Avancar(-1), 36);
+            BotaoBarra(barra, "›", () => Avancar(1), 36);
+            lblPeriodo = Tema.Rotulo("", 11F, FontStyle.Bold, Tema.VerdeEscuro);
+            lblPeriodo.Margin = new Padding(10, 8, 16, 0);
+            lblPeriodo.MinimumSize = new Size(290, 0);
+            barra.Controls.Add(lblPeriodo);
+            foreach (Visao v in Enum.GetValues<Visao>())
             {
-                cboHorario.Items.Add(
-                    $"{minutos / 60:00}:{minutos % 60:00}");
+                var b = BotaoBarra(barra, v.ToString(), () => TrocarVisao(v), 80);
+                b.Tag = v;
+                botoesVisao.Add(b);
             }
+            txtPesquisa = CriarPesquisa(barra, "Paciente, procedimento...", Recarregar, 230);
+            txtPesquisa.Margin = new Padding(16, 6, 0, 0);
 
-            cboHorario.SelectedItem = "08:00";
-        }
+            // ---------- Calendário ----------
+            areaCalendario = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.White };
+            areaCalendario.MouseWheel += (_, _) => calendario?.Invalidate();
+            areaCalendario.Scroll += (_, _) => calendario?.Invalidate();
+            calendario = new AgendaCalendario { Dock = DockStyle.Top };
+            calendario.ItemClicado += id => { if (EditarConsulta(this, id)) Recarregar(); };
+            calendario.HorarioClicado += quando => NovaConsulta(quando);
+            areaCalendario.Controls.Add(calendario);
 
-        private void CarregarConsultas()
-        {
-            if (dgvConsultas == null)
-                return;
-
-            try
+            // ---------- Lista ----------
+            areaLista = new Panel { Dock = DockStyle.Fill, Visible = false, BackColor = Tema.Fundo };
+            grade = CriarGrade(areaLista);
+            grade.CellPainting += (_, e) => Tema.PintarStatus(grade, e, "Status");
+            grade.CellDoubleClick += (_, e) =>
             {
-                carregando = true;
+                if (e.RowIndex >= 0 && EditarConsulta(this, Convert.ToInt32(grade.Rows[e.RowIndex].Cells["Id"].Value)))
+                    Recarregar();
+            };
 
-                using var conexao = Database.ObterConexao();
-                conexao.Open();
+            lblResumo = Tema.Rotulo("", 9F, cor: Tema.TextoSuave);
+            lblResumo.Dock = DockStyle.Bottom;
+            lblResumo.Padding = new Padding(14, 8, 0, 0);
 
-                using var cmd = conexao.CreateCommand();
-                cmd.CommandText = @"
-                    SELECT
-                        A.Id,
-                        A.DataConsulta AS Data,
-                        A.Hora AS Horario,
-                        P.NomeCompleto AS Paciente,
-                        A.Procedimento,
-                        A.Profissional,
-                        A.DuracaoMinutos AS Duracao,
-                        A.Status
-                    FROM Agendamentos A
-                    INNER JOIN Pacientes P
-                        ON P.Id = A.PacienteId
-                    WHERE
-                        ($pesquisa = ''
-                         OR P.NomeCompleto LIKE $termo
-                         OR A.Procedimento LIKE $termo
-                         OR A.Profissional LIKE $termo)
-                        AND ($todas = 1 OR A.DataConsulta = $data)
-                        AND ($status = 'Todos'
-                             OR A.Status = $status)
-                    ORDER BY A.DataConsulta, A.Hora;";
+            var moldura = Tema.Cartao(new Padding(1));
+            moldura.Dock = DockStyle.Fill;
+            moldura.Controls.Add(areaCalendario);
+            moldura.Controls.Add(areaLista);
+            var margem = new Panel { Dock = DockStyle.Fill, Padding = new Padding(14, 0, 0, 0) };
+            margem.Controls.Add(moldura);
 
-                string pesquisa = txtPesquisa.Text.Trim();
+            var direita = new Panel { Dock = DockStyle.Fill, BackColor = Tema.Fundo };
+            direita.Controls.Add(margem);
+            direita.Controls.Add(barra);
+            direita.Controls.Add(lblResumo);
+            margem.BringToFront();
 
-                cmd.Parameters.AddWithValue("$pesquisa", pesquisa);
-                cmd.Parameters.AddWithValue("$termo", "%" + pesquisa + "%");
-                cmd.Parameters.AddWithValue(
-                    "$todas", chkTodasDatas.Checked ? 1 : 0);
-                cmd.Parameters.AddWithValue(
-                    "$data", dtpFiltroData.Value.ToString("yyyy-MM-dd"));
-                cmd.Parameters.AddWithValue(
-                    "$status",
-                    cboFiltroStatus.SelectedItem?.ToString() ?? "Todos");
+            Corpo.Controls.Add(direita);
+            Corpo.Controls.Add(lateral);
+            direita.BringToFront();
 
-                using var leitor = cmd.ExecuteReader();
-                var tabela = new DataTable();
-                tabela.Load(leitor);
-
-                dgvConsultas.DataSource = tabela;
-
-                if (dgvConsultas.Columns["Id"] != null)
-                    dgvConsultas.Columns["Id"].Visible = false;
-
-                lblTotal.Text =
-                    $"Consultas encontradas: {tabela.Rows.Count}";
-
-                dgvConsultas.ClearSelection();
-            }
-            catch (Exception ex)
+            Load += (_, _) =>
             {
-                MessageBox.Show(
-                    "Erro ao carregar consultas:\n" + ex.Message,
-                    "Trevo Odontologia",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
-            }
-            finally
-            {
+                CarregarProfissionais();
                 carregando = false;
-            }
+                TrocarVisao(Visao.Semana);
+                RolarParaAgora();
+            };
         }
 
-        private void BtnSalvar_Click(object? sender, EventArgs e)
+        // ================= Layout =================
+
+        private CheckedListBox NovaLista(Control destino, int altura)
         {
-            if (cboPaciente.SelectedIndex < 0 ||
-                cboPaciente.SelectedValue == null ||
-                cboPaciente.SelectedValue is DataRowView)
+            var lista = new CheckedListBox
             {
-                MessageBox.Show("Selecione um paciente cadastrado.");
+                Width = 188,
+                Height = altura,
+                CheckOnClick = true,
+                BorderStyle = BorderStyle.None,
+                Font = Tema.Fonte(9F),
+                IntegralHeight = false
+            };
+            // ItemCheck dispara antes de mudar a marcação: recarrega logo depois.
+            lista.ItemCheck += (_, _) => { if (IsHandleCreated) BeginInvoke(new Action(Recarregar)); };
+            destino.Controls.Add(lista);
+            return lista;
+        }
+
+        private static Control Espaco() => new Panel { Height = 12, Width = 10 };
+
+        private static Button BotaoBarra(Control destino, string texto, Action clique, int largura)
+        {
+            var b = Tema.Botao(texto, false, largura);
+            b.Height = 32;
+            b.Margin = new Padding(0, 4, 6, 0);
+            b.Click += (_, _) => clique();
+            destino.Controls.Add(b);
+            return b;
+        }
+
+        private void TrocarVisao(Visao nova)
+        {
+            visao = nova;
+            foreach (var b in botoesVisao)
+            {
+                bool ativo = (Visao)b.Tag! == nova;
+                b.BackColor = ativo ? Tema.Verde : Color.White;
+                b.ForeColor = ativo ? Color.White : Tema.Verde;
+            }
+            areaCalendario.Visible = nova != Visao.Lista;
+            areaLista.Visible = nova == Visao.Lista;
+            Recarregar();
+        }
+
+        private void Avancar(int sentido)
+        {
+            dataBase = dataBase.AddDays(sentido * (visao == Visao.Dia ? 1 : 7));
+            Recarregar();
+        }
+
+        private void RolarParaAgora()
+        {
+            int hora = Math.Clamp(DateTime.Now.Hour - 1, calendario.HoraInicial, calendario.HoraFinal);
+            areaCalendario.AutoScrollPosition = new Point(0, (hora - calendario.HoraInicial) * calendario.AlturaHora);
+        }
+
+        private (DateTime inicio, int dias) Periodo()
+        {
+            if (visao == Visao.Dia) return (dataBase.Date, 1);
+            int desdeSegunda = ((int)dataBase.DayOfWeek + 6) % 7;
+            return (dataBase.Date.AddDays(-desdeSegunda), 6); // segunda a sábado
+        }
+
+        // ================= Dados =================
+
+        private void CarregarProfissionais()
+        {
+            profissionais = Db.Tabela("SELECT Id, Nome FROM Profissionais WHERE Ativo = 1 AND Funcao = 'Dentista' ORDER BY Nome;");
+            lstProfissionais.Items.Clear();
+            foreach (DataRow r in profissionais.Rows)
+                lstProfissionais.Items.Add(r["Nome"], true);
+            lstProfissionais.Items.Add("Sem profissional definido", true);
+        }
+
+        private Color CorDoProfissional(object? id)
+        {
+            if (id == null || id == DBNull.Value) return Tema.Cinza;
+            int idProf = Convert.ToInt32(id);
+            for (int i = 0; i < profissionais.Rows.Count; i++)
+                if (Convert.ToInt32(profissionais.Rows[i]["Id"]) == idProf)
+                    return Paleta[i % Paleta.Length];
+            return Paleta[idProf % Paleta.Length];
+        }
+
+        private bool ProfissionalMarcado(object? id)
+        {
+            if (id == null || id == DBNull.Value)
+                return lstProfissionais.GetItemChecked(lstProfissionais.Items.Count - 1);
+            int idProf = Convert.ToInt32(id);
+            for (int i = 0; i < profissionais.Rows.Count; i++)
+                if (Convert.ToInt32(profissionais.Rows[i]["Id"]) == idProf)
+                    return lstProfissionais.GetItemChecked(i);
+            return true; // profissional inativo: a consulta continua aparecendo
+        }
+
+        private void Recarregar()
+        {
+            if (carregando || IsDisposed) return;
+
+            var (inicio, dias) = Periodo();
+            DateTime fim = inicio.AddDays(dias - 1);
+            lblPeriodo.Text = dias == 1
+                ? inicio.ToString("dddd, dd 'de' MMMM 'de' yyyy", Tema.Br)
+                : $"{inicio:dd/MM} a {fim.ToString("dd 'de' MMMM 'de' yyyy", Tema.Br)}";
+
+            DataTable tabela;
+            try
+            {
+                tabela = Db.Tabela(@"
+                    SELECT A.Id, A.DataConsulta, A.Hora, A.DuracaoMinutos, A.Procedimento, A.Status,
+                           COALESCE(A.Cadeira, '') AS Cadeira, A.ProfissionalId,
+                           COALESCE(Pr.Nome, A.Profissional) AS Profissional,
+                           P.NomeCompleto AS Paciente, COALESCE(P.Telefone, '') AS Telefone
+                    FROM Agendamentos A
+                    INNER JOIN Pacientes P ON P.Id = A.PacienteId
+                    LEFT JOIN Profissionais Pr ON Pr.Id = A.ProfissionalId
+                    WHERE A.DataConsulta BETWEEN $ini AND $fim
+                    ORDER BY A.DataConsulta, A.Hora;",
+                    "$ini", Db.Data(inicio), "$fim", Db.Data(fim));
+            }
+            catch (Exception ex)
+            {
+                Tema.Erro("Não foi possível carregar a agenda.", ex);
                 return;
             }
 
-            if (string.IsNullOrWhiteSpace(txtProcedimento.Text) ||
-                string.IsNullOrWhiteSpace(txtProfissional.Text))
+            string termo = txtPesquisa.Text.Trim();
+            var cadeirasMarcadas = lstCadeiras.CheckedItems.Cast<string>().ToHashSet();
+
+            var visiveis = tabela.AsEnumerable().Where(r =>
             {
-                MessageBox.Show(
-                    "Informe o procedimento e o profissional.");
-                return;
+                string status = r.Field<string>("Status") ?? "";
+                if (!chkCanceladas.Checked && status is "Cancelada" or "Faltou") return false;
+                if (!ProfissionalMarcado(r["ProfissionalId"])) return false;
+                string cadeira = r.Field<string>("Cadeira") ?? "";
+                if (cadeira != "" && !cadeirasMarcadas.Contains(cadeira)) return false;
+                if (termo != "" &&
+                    !(r.Field<string>("Paciente") ?? "").Contains(termo, StringComparison.OrdinalIgnoreCase) &&
+                    !(r.Field<string>("Procedimento") ?? "").Contains(termo, StringComparison.OrdinalIgnoreCase) &&
+                    !(r.Field<string>("Profissional") ?? "").Contains(termo, StringComparison.OrdinalIgnoreCase))
+                    return false;
+                return true;
+            }).ToList();
+
+            if (visao == Visao.Lista)
+            {
+                var lista = tabela.Clone();
+                foreach (var r in visiveis) lista.ImportRow(r);
+                lista.Columns.Add("Data", typeof(string));
+                foreach (DataRow r in lista.Rows) r["Data"] = Tema.DataBr(r["DataConsulta"]);
+                grade.DataSource = lista;
+                Tema.Colunas(grade, ("Data", "Data"), ("Hora", "Horário"), ("Paciente", "Paciente"),
+                    ("Procedimento", "Procedimento"), ("Profissional", "Profissional"),
+                    ("Cadeira", "Cadeira"), ("Telefone", "Telefone"), ("Status", "Status"));
+                grade.ClearSelection();
+            }
+            else
+            {
+                calendario.Exibir(inicio, dias, visiveis.Select(r => new ItemAgenda
+                {
+                    Id = Convert.ToInt32(r["Id"]),
+                    Data = Tema.DataIso(r["DataConsulta"]) ?? inicio,
+                    InicioMinutos = Minutos(r.Field<string>("Hora")),
+                    Duracao = Convert.ToInt32(r["DuracaoMinutos"]),
+                    Titulo = r.Field<string>("Hora") + "  " + r.Field<string>("Paciente"),
+                    Detalhe = r.Field<string>("Procedimento") + " · " + r.Field<string>("Profissional") +
+                              (string.IsNullOrEmpty(r.Field<string>("Cadeira")) ? "" : " · " + r.Field<string>("Cadeira")),
+                    Cor = CorDoProfissional(r["ProfissionalId"]),
+                    Status = r.Field<string>("Status") ?? ""
+                }));
             }
 
-            if (cboHorario.SelectedItem == null ||
-                cboDuracao.SelectedItem == null ||
-                cboStatus.SelectedItem == null)
+            int confirmadas = visiveis.Count(r => r.Field<string>("Status") == "Confirmada");
+            lblResumo.Text = $"{visiveis.Count} consulta(s) no período  ·  {confirmadas} confirmada(s)" +
+                             (visao == Visao.Lista ? "" : "  ·  Clique num horário vazio para agendar.");
+        }
+
+        private static int Minutos(string? hora)
+            => TimeSpan.TryParse(hora, out TimeSpan t) ? (int)t.TotalMinutes : 8 * 60;
+
+        private void NovaConsulta(DateTime? quando)
+        {
+            if (EditarConsulta(this, 0, quando)) Recarregar();
+        }
+
+        // ================= Janela de consulta (usada também por outras telas) =================
+
+        /// <summary>
+        /// Abre a janela de consulta. Com <paramref name="id"/> = 0 cria uma nova.
+        /// Devolve true quando algo foi salvo.
+        /// </summary>
+        public static bool EditarConsulta(IWin32Window dono, int id, DateTime? sugestao = null, int pacienteId = 0)
+        {
+            DataRow? atual = null;
+            if (id > 0)
             {
-                MessageBox.Show(
-                    "Confira o horário, a duração e o status.");
-                return;
+                var t = Db.Tabela("SELECT * FROM Agendamentos WHERE Id = $id;", "$id", id);
+                if (t.Rows.Count == 0) return false;
+                atual = t.Rows[0];
             }
 
-            string data = dtpData.Value.ToString("yyyy-MM-dd");
-            string hora = cboHorario.SelectedItem.ToString()!;
-            int duracao = int.Parse(
-                cboDuracao.SelectedItem.ToString()!.Split(' ')[0]);
-            string profissional = txtProfissional.Text.Trim();
-            string status = cboStatus.SelectedItem.ToString()!;
-            int paciente = Convert.ToInt32(cboPaciente.SelectedValue);
+            object pacienteAtual = atual?["PacienteId"] ?? (pacienteId > 0 ? pacienteId : DBNull.Value);
+            object profAtual = atual?["ProfissionalId"] ?? DBNull.Value;
+
+            var pacientes = Db.Tabela(@"SELECT Id, NomeCompleto FROM Pacientes
+                                        WHERE Ativo = 1 OR Id = $p ORDER BY NomeCompleto;", "$p", pacienteAtual);
+            var dentistas = Db.Tabela(@"SELECT Id, Nome FROM Profissionais
+                                        WHERE (Ativo = 1 AND Funcao = 'Dentista') OR Id = $p ORDER BY Nome;", "$p", profAtual);
+            var procedimentos = Db.Tabela("SELECT Nome FROM Procedimentos WHERE Ativo = 1 ORDER BY Nome;")
+                .AsEnumerable().Select(r => r.Field<string>("Nome")!);
+
+            if (pacientes.Rows.Count == 0)
+            {
+                Tema.Aviso("Cadastre um paciente antes de agendar uma consulta.");
+                return false;
+            }
+            if (dentistas.Rows.Count == 0)
+            {
+                Tema.Aviso("Cadastre ao menos um dentista em Profissionais antes de agendar.");
+                return false;
+            }
+
+            var horarios = Enumerable.Range(0, (21 - 7) * 4).Select(i => $"{7 + i / 4:00}:{i % 4 * 15:00}").ToList();
+            string horaAtual = atual?["Hora"] as string ?? (sugestao.HasValue && sugestao.Value.TimeOfDay.TotalMinutes > 0
+                ? sugestao.Value.ToString("HH:mm") : "08:00");
+            if (!horarios.Contains(horaAtual)) horarios.Insert(0, horaAtual);
+
+            var duracoes = new[] { "15 minutos", "30 minutos", "45 minutos", "60 minutos", "90 minutos", "120 minutos" };
+            string duracaoAtual = (atual == null ? 60 : Convert.ToInt32(atual["DuracaoMinutos"])) + " minutos";
+
+            using var d = new DialogoCadastro(id == 0 ? "Nova consulta" : $"Consulta #{id}", 560);
+            var cboPaciente = d.ListaTabela("Paciente *", pacientes, "NomeCompleto", "Id", pacienteAtual);
+            var cboProf = d.ListaTabela("Profissional *", dentistas, "Nome", "Id", profAtual);
+            var dtp = d.Data("Data *", Tema.DataIso(atual?["DataConsulta"]) ?? sugestao?.Date ?? DateTime.Today);
+            var cboHora = d.Lista("Horário *", horarios, horaAtual);
+            var cboDuracao = d.Lista("Duração *", duracoes, duracoes.Contains(duracaoAtual) ? duracaoAtual : "60 minutos");
+            var cboProc = d.Lista("Procedimento *", procedimentos, atual?["Procedimento"] as string, editavel: true);
+            var cboCadeira = d.Lista("Cadeira", new[] { "" }.Concat(Cadeiras), atual?["Cadeira"] as string ?? "");
+            var cboStatus = d.Lista("Status *", Status, atual?["Status"] as string ?? "Agendada");
+            var txtObs = d.TextoLongo("Observações", atual?["Observacoes"] as string, 60);
+
+            d.Validar = () =>
+            {
+                int pac = DialogoCadastro.IdSelecionado(cboPaciente);
+                int prof = DialogoCadastro.IdSelecionado(cboProf);
+                if (pac == 0) return "Selecione o paciente.";
+                if (prof == 0) return "Selecione o profissional.";
+                if (cboProc.Text.Trim() == "") return "Informe o procedimento.";
+                if (cboStatus.Text is "Cancelada" or "Faltou") return null;
+
+                int inicio = Minutos(cboHora.Text);
+                int fim = inicio + int.Parse(cboDuracao.Text.Split(' ')[0]);
+                const string sobreposicao = @"
+                    AND DataConsulta = $data AND Id <> $id AND Status NOT IN ('Cancelada', 'Faltou')
+                    AND (CAST(substr(Hora,1,2) AS INTEGER) * 60 + CAST(substr(Hora,4,2) AS INTEGER)) < $fim
+                    AND (CAST(substr(Hora,1,2) AS INTEGER) * 60 + CAST(substr(Hora,4,2) AS INTEGER) + DuracaoMinutos) > $inicio;";
+                object[] p =
+                {
+                    "$data", Db.Data(dtp.Value), "$id", id, "$inicio", inicio, "$fim", fim,
+                    "$prof", prof, "$cad", cboCadeira.Text, "$pac", pac
+                };
+
+                if (Db.Numero("SELECT COUNT(*) FROM Agendamentos WHERE ProfissionalId = $prof" + sobreposicao, p) > 0)
+                    return "Esse profissional já tem uma consulta nesse horário.";
+                if (cboCadeira.Text != "" && Db.Numero("SELECT COUNT(*) FROM Agendamentos WHERE Cadeira = $cad" + sobreposicao, p) > 0)
+                    return cboCadeira.Text + " já está ocupada nesse horário.";
+                if (Db.Numero("SELECT COUNT(*) FROM Agendamentos WHERE PacienteId = $pac" + sobreposicao, p) > 0)
+                    return "Esse paciente já tem outra consulta nesse horário.";
+                return null;
+            };
+
+            if (d.ShowDialog(dono) != DialogResult.OK) return false;
+
+            int profId = DialogoCadastro.IdSelecionado(cboProf);
+            string profNome = Convert.ToString(((DataRowView)cboProf.SelectedItem!)["Nome"]) ?? "";
+            object[] parametros =
+            {
+                "$pac", DialogoCadastro.IdSelecionado(cboPaciente), "$data", Db.Data(dtp.Value), "$hora", cboHora.Text,
+                "$dur", int.Parse(cboDuracao.Text.Split(' ')[0]), "$proc", cboProc.Text.Trim(),
+                "$profId", profId, "$prof", profNome, "$cad", Db.Nulo(cboCadeira.Text),
+                "$status", cboStatus.Text, "$obs", Db.Nulo(txtObs.Text), "$id", id
+            };
 
             try
             {
-                using var conexao = Database.ObterConexao();
-                conexao.Open();
-
-                int inicio = TimeSpan.Parse(hora).Hours * 60
-                    + TimeSpan.Parse(hora).Minutes;
-
-                using (var conflito = conexao.CreateCommand())
-                {
-                    conflito.CommandText = @"
-                        SELECT COUNT(*)
-                        FROM Agendamentos
-                        WHERE DataConsulta = $data
-                          AND LOWER(TRIM(Profissional)) =
-                              LOWER(TRIM($prof))
-                          AND Status <> 'Cancelada'
-                          AND Id <> $id
-                          AND (
-                            CAST(substr(Hora,1,2) AS INTEGER) * 60
-                            + CAST(substr(Hora,4,2) AS INTEGER)
-                          ) < $fim
-                          AND (
-                            CAST(substr(Hora,1,2) AS INTEGER) * 60
-                            + CAST(substr(Hora,4,2) AS INTEGER)
-                            + DuracaoMinutos
-                          ) > $inicio;";
-
-                    conflito.Parameters.AddWithValue("$data", data);
-                    conflito.Parameters.AddWithValue("$prof", profissional);
-                    conflito.Parameters.AddWithValue("$id", consultaId);
-                    conflito.Parameters.AddWithValue("$inicio", inicio);
-                    conflito.Parameters.AddWithValue("$fim", inicio + duracao);
-
-                    if (status != "Cancelada" &&
-                        Convert.ToInt32(conflito.ExecuteScalar()) > 0)
-                    {
-                        MessageBox.Show(
-                            "Esse profissional já possui uma consulta nesse intervalo.",
-                            "Conflito de horário",
-                            MessageBoxButtons.OK,
-                            MessageBoxIcon.Warning);
-                        return;
-                    }
-                }
-
-                using var cmd = conexao.CreateCommand();
-
-                if (consultaId == 0)
-                {
-                    cmd.CommandText = @"
-                        INSERT INTO Agendamentos
-                        (
-                            PacienteId, DataConsulta, Hora,
-                            DuracaoMinutos, Procedimento,
-                            Profissional, Status, Observacoes
-                        )
-                        VALUES
-                        (
-                            $paciente, $data, $hora, $duracao,
-                            $procedimento, $profissional, $status, $obs
-                        );";
-                }
+                if (id == 0)
+                    Db.Executar(@"INSERT INTO Agendamentos
+                        (PacienteId, DataConsulta, Hora, DuracaoMinutos, Procedimento, ProfissionalId, Profissional, Cadeira, Status, Observacoes)
+                        VALUES ($pac, $data, $hora, $dur, $proc, $profId, $prof, $cad, $status, $obs);", parametros);
                 else
-                {
-                    cmd.CommandText = @"
-                        UPDATE Agendamentos SET
-                            PacienteId = $paciente,
-                            DataConsulta = $data,
-                            Hora = $hora,
-                            DuracaoMinutos = $duracao,
-                            Procedimento = $procedimento,
-                            Profissional = $profissional,
-                            Status = $status,
-                            Observacoes = $obs,
-                            AtualizadoEm = CURRENT_TIMESTAMP
-                        WHERE Id = $id;";
-
-                    cmd.Parameters.AddWithValue("$id", consultaId);
-                }
-
-                cmd.Parameters.AddWithValue("$paciente", paciente);
-                cmd.Parameters.AddWithValue("$data", data);
-                cmd.Parameters.AddWithValue("$hora", hora);
-                cmd.Parameters.AddWithValue("$duracao", duracao);
-                cmd.Parameters.AddWithValue(
-                    "$procedimento", txtProcedimento.Text.Trim());
-                cmd.Parameters.AddWithValue("$profissional", profissional);
-                cmd.Parameters.AddWithValue("$status", status);
-                cmd.Parameters.AddWithValue(
-                    "$obs",
-                    string.IsNullOrWhiteSpace(txtObservacoes.Text)
-                        ? DBNull.Value
-                        : txtObservacoes.Text.Trim());
-
-                cmd.ExecuteNonQuery();
-
-                MessageBox.Show(
-                    consultaId == 0
-                        ? "Consulta agendada com sucesso!"
-                        : "Consulta atualizada com sucesso!",
-                    "Trevo Odontologia",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Information);
-
-                LimparFormulario();
-                CarregarConsultas();
+                    Db.Executar(@"UPDATE Agendamentos SET PacienteId = $pac, DataConsulta = $data, Hora = $hora,
+                        DuracaoMinutos = $dur, Procedimento = $proc, ProfissionalId = $profId, Profissional = $prof,
+                        Cadeira = $cad, Status = $status, Observacoes = $obs, AtualizadoEm = CURRENT_TIMESTAMP
+                        WHERE Id = $id;", parametros);
+                return true;
             }
             catch (Exception ex)
             {
-                MessageBox.Show(
-                    "Erro ao salvar consulta:\n" + ex.Message,
-                    "Trevo Odontologia",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
+                Tema.Erro("Não foi possível salvar a consulta.", ex);
+                return false;
             }
-        }
-
-        private void DgvConsultas_CellDoubleClick(
-            object? sender, DataGridViewCellEventArgs e)
-        {
-            if (e.RowIndex < 0)
-                return;
-
-            int id = Convert.ToInt32(
-                dgvConsultas.Rows[e.RowIndex].Cells["Id"].Value);
-
-            try
-            {
-                using var conexao = Database.ObterConexao();
-                conexao.Open();
-
-                using var cmd = conexao.CreateCommand();
-                cmd.CommandText =
-                    "SELECT * FROM Agendamentos WHERE Id = $id;";
-                cmd.Parameters.AddWithValue("$id", id);
-
-                using var leitor = cmd.ExecuteReader();
-
-                if (!leitor.Read())
-                    return;
-
-                consultaId = id;
-                cboPaciente.SelectedValue =
-                    Convert.ToInt32(leitor["PacienteId"]);
-
-                dtpData.Value = DateTime.Parse(
-                    leitor["DataConsulta"].ToString()!);
-
-                cboHorario.SelectedItem = leitor["Hora"].ToString();
-
-                string duracao = leitor["DuracaoMinutos"] + " minutos";
-                cboDuracao.SelectedItem =
-                    cboDuracao.Items.Contains(duracao)
-                        ? duracao
-                        : "60 minutos";
-
-                txtProcedimento.Text =
-                    leitor["Procedimento"].ToString();
-                txtProfissional.Text =
-                    leitor["Profissional"].ToString();
-                txtObservacoes.Text =
-                    leitor["Observacoes"] == DBNull.Value
-                        ? ""
-                        : leitor["Observacoes"].ToString();
-
-                cboStatus.SelectedItem = leitor["Status"].ToString();
-
-                lblTituloFormulario.Text =
-                    $"Editando consulta #{id}";
-                btnSalvar.Text = "Salvar alterações";
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(
-                    "Erro ao abrir consulta:\n" + ex.Message);
-            }
-        }
-
-        private void BtnCancelar_Click(object? sender, EventArgs e)
-        {
-            if (dgvConsultas.SelectedRows.Count == 0)
-            {
-                MessageBox.Show(
-                    "Selecione uma consulta na tabela.");
-                return;
-            }
-
-            int id = Convert.ToInt32(
-                dgvConsultas.SelectedRows[0].Cells["Id"].Value);
-
-            if (MessageBox.Show(
-                "Deseja cancelar esta consulta?",
-                "Confirmar cancelamento",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question) != DialogResult.Yes)
-                return;
-
-            try
-            {
-                using var conexao = Database.ObterConexao();
-                conexao.Open();
-
-                using var cmd = conexao.CreateCommand();
-                cmd.CommandText = @"
-                    UPDATE Agendamentos
-                    SET Status = 'Cancelada',
-                        AtualizadoEm = CURRENT_TIMESTAMP
-                    WHERE Id = $id;";
-
-                cmd.Parameters.AddWithValue("$id", id);
-                cmd.ExecuteNonQuery();
-
-                LimparFormulario();
-                CarregarConsultas();
-
-                MessageBox.Show("Consulta cancelada.");
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(
-                    "Erro ao cancelar consulta:\n" + ex.Message);
-            }
-        }
-
-        private void LimparFormulario()
-        {
-            consultaId = 0;
-            cboPaciente.SelectedIndex = -1;
-            dtpData.Value = DateTime.Today;
-            cboHorario.SelectedItem = "08:00";
-            cboDuracao.SelectedItem = "60 minutos";
-            cboStatus.SelectedItem = "Agendada";
-            txtProcedimento.Clear();
-            txtProfissional.Clear();
-            txtObservacoes.Clear();
-
-            lblTituloFormulario.Text = "Nova consulta";
-            btnSalvar.Text = "Salvar consulta";
-
-            if (dgvConsultas != null)
-                dgvConsultas.ClearSelection();
-        }
-
-        private void BtnNovo_Click(object? sender, EventArgs e)
-        {
-            LimparFormulario();
-        }
-
-        private void BtnAtualizar_Click(object? sender, EventArgs e)
-        {
-            CarregarConsultas();
-        }
-
-        private void FiltrosAlterados(object? sender, EventArgs e)
-        {
-            if (!carregando)
-                CarregarConsultas();
         }
     }
 }

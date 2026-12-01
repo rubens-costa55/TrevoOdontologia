@@ -6,10 +6,13 @@ namespace TrevoOdontologia.Data
 {
     public static class Database
     {
-        private static readonly string PastaBanco = Path.Combine(
-            Environment.GetFolderPath(
-                Environment.SpecialFolder.LocalApplicationData),
-            "TrevoOdontologia");
+        // TREVO_DADOS permite usar outra pasta (por exemplo, um banco de testes).
+        private static readonly string PastaBanco =
+            Environment.GetEnvironmentVariable("TREVO_DADOS") is { Length: > 0 } pasta
+                ? pasta
+                : Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "TrevoOdontologia");
 
         private static readonly string CaminhoBanco = Path.Combine(
             PastaBanco,
