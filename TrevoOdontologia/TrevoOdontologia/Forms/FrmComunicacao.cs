@@ -314,7 +314,7 @@ namespace TrevoOdontologia.Forms
         }
 
         /// <summary>Troca as variáveis pelos dados reais.</summary>
-        private static string Preencher(string texto, int pacienteId, int consultaId)
+        public static string Preencher(string texto, int pacienteId, int consultaId)
         {
             if (pacienteId > 0)
             {
@@ -358,7 +358,7 @@ namespace TrevoOdontologia.Forms
         }
 
         /// <summary>Abre o WhatsApp com a mensagem pronta e registra no histórico.</summary>
-        private static bool AbrirWhatsApp(int pacienteId, string modelo, string texto)
+        public static bool AbrirWhatsApp(int pacienteId, string modelo, string texto)
         {
             string telefone = Convert.ToString(Db.Escalar("SELECT Telefone FROM Pacientes WHERE Id = $id;", "$id", pacienteId)) ?? "";
             string numero = Regex.Replace(telefone, @"\D", "");

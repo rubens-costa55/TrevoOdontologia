@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -15,6 +15,19 @@ namespace TrevoOdontologia.Forms.Controles
     {
         public static readonly int[] Superior = { 18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28 };
         public static readonly int[] Inferior = { 48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38 };
+
+        // Dentes decíduos (de leite), numeração FDI 51-55, 61-65, 71-75, 81-85.
+        public static readonly int[] SuperiorInfantil = { 55, 54, 53, 52, 51, 61, 62, 63, 64, 65 };
+        public static readonly int[] InferiorInfantil = { 85, 84, 83, 82, 81, 71, 72, 73, 74, 75 };
+
+        private bool infantil;
+
+        /// <summary>Mostra os dentes de leite em vez dos permanentes.</summary>
+        public bool Infantil
+        {
+            get => infantil;
+            set { infantil = value; selecionado = 0; Invalidate(); }
+        }
 
         /// <summary>Situações possíveis e a cor de cada uma.</summary>
         public static readonly (string Nome, Color Cor)[] Situacoes =
@@ -75,8 +88,13 @@ namespace TrevoOdontologia.Forms.Controles
             g.SmoothingMode = SmoothingMode.AntiAlias;
             areas.Clear();
 
-            const float margem = 20, vaoCentral = 18;
-            float larguraDente = (Width - 2 * margem - vaoCentral) / 16f;
+            float margem = 20;
+            const float vaoCentral = 18;
+            int[] superior = infantil ? SuperiorInfantil : Superior;
+            int[] inferior = infantil ? InferiorInfantil : Inferior;
+            // Dentes de leite ficam um pouco menores, mas centralizados na mesma largura.
+            float larguraDente = (Width - 2 * margem - vaoCentral) / (infantil ? 13f : 16f);
+            margem += (Width - 2 * margem - vaoCentral - larguraDente * superior.Length) / 2;
             float alturaArcada = Math.Min((Height - 90) / 2f, larguraDente * 2.3f);
             float topoSuperior = 30;
             float topoInferior = Height - 30 - alturaArcada;
@@ -89,8 +107,8 @@ namespace TrevoOdontologia.Forms.Controles
                 g.DrawLine(tracejado, Width / 2f, topoSuperior - 6, Width / 2f, topoInferior + alturaArcada + 6);
             }
 
-            Desenhar(g, Superior, topoSuperior, alturaArcada, larguraDente, margem, vaoCentral, true);
-            Desenhar(g, Inferior, topoInferior, alturaArcada, larguraDente, margem, vaoCentral, false);
+            Desenhar(g, superior, topoSuperior, alturaArcada, larguraDente, margem, vaoCentral, true);
+            Desenhar(g, inferior, topoInferior, alturaArcada, larguraDente, margem, vaoCentral, false);
         }
 
         private void Desenhar(Graphics g, int[] dentes, float topo, float altura, float largura, float margem, float vao, bool superior)
@@ -98,7 +116,7 @@ namespace TrevoOdontologia.Forms.Controles
             for (int i = 0; i < dentes.Length; i++)
             {
                 int numero = dentes[i];
-                float x = margem + i * largura + (i >= 8 ? vao : 0);
+                float x = margem + i * largura + (i >= dentes.Length / 2 ? vao : 0);
                 var area = new RectangleF(x + 3, topo, largura - 6, altura);
                 areas[numero] = area;
 
@@ -141,7 +159,9 @@ namespace TrevoOdontologia.Forms.Controles
             }
         }
 
-        private static int Tipo(int dente) => dente % 10; // 1-2 incisivos, 3 canino, 4-5 pré-molares, 6-8 molares
+        // Permanentes: 1-2 incisivos, 3 canino, 4-5 pré-molares, 6-8 molares.
+        // Decíduos (quadrantes 5 a 8): 4 e 5 são molares de leite.
+        private static int Tipo(int dente) => dente / 10 >= 5 && dente % 10 >= 4 ? 6 : dente % 10;
 
         private static GraphicsPath Coroa(RectangleF a, bool superior, int dente)
         {

@@ -107,15 +107,20 @@ namespace TrevoOdontologia.Forms
             });
             menu.Controls.Add(marca);
 
-            var rodape = new Label
+            // Rodapé do menu: atalho para a busca rápida de paciente.
+            var rodape = new LinkLabel
             {
-                Text = "Sistema de Gestão",
+                Text = "Buscar paciente  (Ctrl+F)",
                 Dock = DockStyle.Bottom,
-                Height = 25,
+                Height = 28,
                 TextAlign = ContentAlignment.MiddleCenter,
-                ForeColor = Color.FromArgb(190, 218, 205),
-                Font = new Font("Segoe UI", 8F)
+                LinkColor = Color.FromArgb(205, 230, 218),
+                ActiveLinkColor = Color.White,
+                LinkBehavior = LinkBehavior.HoverUnderline,
+                Font = new Font("Segoe UI", 8.5F),
+                Visible = Perfis.Pode("Prontuários")
             };
+            rodape.LinkClicked += (s, _) => { if (s is Control c && c.FindForm() is Form f) BuscaRapida.Abrir(f); };
             menu.Controls.Add(rodape);
 
             var navegacao = new FlowLayoutPanel

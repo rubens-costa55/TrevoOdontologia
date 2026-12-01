@@ -65,6 +65,17 @@ namespace TrevoOdontologia.Forms
             Corpo.BringToFront();
 
             TrevoMenuLateral.Aplicar(this, modulo);
+
+            // Ctrl+F em qualquer tela: busca rápida de paciente.
+            KeyPreview = true;
+            KeyDown += (_, e) =>
+            {
+                if (e.Control && e.KeyCode == Keys.F && Perfis.Pode("Prontuários"))
+                {
+                    e.SuppressKeyPress = true;
+                    BuscaRapida.Abrir(this);
+                }
+            };
         }
 
         /// <summary>Adiciona um botão no canto superior direito.</summary>

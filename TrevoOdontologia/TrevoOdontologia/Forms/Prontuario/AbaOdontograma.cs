@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
@@ -22,6 +22,8 @@ namespace TrevoOdontologia.Forms.Prontuario
         private readonly TextBox txtObs;
         private readonly Panel editor;
         private readonly Label lblDica;
+        private readonly Button btnPermanentes, btnDeciduos;
+        private bool tipoDefinido;
 
         public AbaOdontograma()
         {
@@ -73,6 +75,19 @@ namespace TrevoOdontologia.Forms.Prontuario
             var centro = Tema.Cartao(new Padding(10));
             centro.Dock = DockStyle.Fill;
             odontograma = new OdontogramaControle { Dock = DockStyle.Fill };
+
+            // Permanentes x dentes de leite (decíduos).
+            var tipos = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 40, BackColor = Color.White, Padding = new Padding(6, 4, 0, 0) };
+            btnPermanentes = Tema.Botao("Permanentes", true, 120);
+            btnDeciduos = Tema.Botao("Dentes de leite", false, 140);
+            foreach (var b in new[] { btnPermanentes, btnDeciduos })
+            {
+                b.Height = 30;
+                b.Margin = new Padding(0, 0, 6, 0);
+                tipos.Controls.Add(b);
+            }
+            btnPermanentes.Click += (_, _) => MostrarInfantil(false);
+            btnDeciduos.Click += (_, _) => MostrarInfantil(true);
             odontograma.DenteSelecionado += Selecionar;
 
             var legenda = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 60, BackColor = Color.White, Padding = new Padding(10, 8, 0, 0) };
@@ -99,6 +114,7 @@ namespace TrevoOdontologia.Forms.Prontuario
             }
             centro.Controls.Add(odontograma);
             centro.Controls.Add(legenda);
+            centro.Controls.Add(tipos);
 
             var margem = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 0, 14, 0) };
             margem.Controls.Add(centro);
@@ -126,8 +142,28 @@ namespace TrevoOdontologia.Forms.Prontuario
             TextRenderer.DrawText(e.Graphics, nome, e.Font, new Point(e.Bounds.X + 22, e.Bounds.Y + 3), e.ForeColor);
         }
 
+        private void MostrarInfantil(bool infantil)
+        {
+            odontograma.Infantil = infantil;
+            foreach (var (b, ativo) in new[] { (btnPermanentes, !infantil), (btnDeciduos, infantil) })
+            {
+                b.BackColor = ativo ? Tema.Verde : Color.White;
+                b.ForeColor = ativo ? Color.White : Tema.Verde;
+            }
+            editor.Visible = false;
+            lblDica.Visible = true;
+        }
+
         protected override void Carregar()
         {
+            // Na primeira vez, crianças pequenas já abrem nos dentes de leite.
+            if (!tipoDefinido)
+            {
+                tipoDefinido = true;
+                int idade = Tema.Idade(Db.Escalar("SELECT DataNascimento FROM Pacientes WHERE Id = $p;", "$p", PacienteId));
+                MostrarInfantil(idade >= 0 && idade < 6);
+            }
+
             var dados = Db.Tabela("SELECT Dente, Situacao FROM Odontograma WHERE PacienteId = $p;", "$p", PacienteId);
             odontograma.Definir(dados.AsEnumerable().ToDictionary(
                 r => Convert.ToInt32(r["Dente"]), r => r.Field<string>("Situacao") ?? "Hígido"));
@@ -193,7 +229,8 @@ namespace TrevoOdontologia.Forms.Prontuario
                 }
 
                 var atual = new Dictionary<int, string>();
-                foreach (int n in OdontogramaControle.Superior.Concat(OdontogramaControle.Inferior))
+                foreach (int n in OdontogramaControle.Superior.Concat(OdontogramaControle.Inferior)
+                             .Concat(OdontogramaControle.SuperiorInfantil).Concat(OdontogramaControle.InferiorInfantil))
                     if (odontograma.SituacaoDe(n) != "Hígido") atual[n] = odontograma.SituacaoDe(n);
                 if (situacao == "Hígido") atual.Remove(dente); else atual[dente] = situacao;
                 odontograma.Definir(atual);

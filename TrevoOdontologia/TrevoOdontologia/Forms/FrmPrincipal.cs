@@ -30,6 +30,7 @@ namespace TrevoOdontologia.Forms
         private readonly Label lblProxHora, lblProxNome, lblProxProc;
         private readonly Button btnIniciar;
         private int proximoId, proximoPaciente;
+        private readonly FlowLayoutPanel painelLembretes;
         private DateTime diaAgenda = DateTime.Today;
         private readonly FaixaAviso faixaBackup = new();
 
@@ -105,13 +106,14 @@ namespace TrevoOdontologia.Forms
             corpo.Controls.Add(cartaoAgenda, 0, 0);
 
             // ---------- Calendário e próximo paciente (direita) ----------
-            var direita = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, Margin = Padding.Empty };
-            direita.RowStyles.Add(new RowStyle(SizeType.Absolute, 250));
+            var direita = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, Margin = Padding.Empty };
+            direita.RowStyles.Add(new RowStyle(SizeType.Absolute, 236));
+            direita.RowStyles.Add(new RowStyle(SizeType.Absolute, 172));
             direita.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
             var cartaoCal = Tema.Cartao(new Padding(12, 10, 12, 10));
             cartaoCal.Dock = DockStyle.Fill;
-            cartaoCal.Margin = new Padding(0, 0, 0, 14);
+            cartaoCal.Margin = new Padding(0, 0, 0, 10);
             var tituloCal = Tema.Rotulo("Calendário", 11.5F, FontStyle.Bold, Tema.VerdeEscuro);
             tituloCal.Dock = DockStyle.Top;
             calendario = new MonthCalendar
@@ -135,19 +137,27 @@ namespace TrevoOdontologia.Forms
             cartaoProximo.Margin = Padding.Empty;
             var tituloProx = Tema.Rotulo("Próximo paciente", 11.5F, FontStyle.Bold, Tema.VerdeEscuro);
             tituloProx.Location = new Point(16, 12);
-            lblProxHora = Tema.Rotulo("", 20F, FontStyle.Bold, Tema.Verde);
-            lblProxHora.Location = new Point(14, 44);
+            lblProxHora = Tema.Rotulo("", 16F, FontStyle.Bold, Tema.Verde);
+            lblProxHora.Location = new Point(14, 38);
             lblProxNome = Tema.Rotulo("", 11F, FontStyle.Bold);
-            lblProxNome.Location = new Point(16, 86);
+            lblProxNome.Location = new Point(16, 70);
             lblProxNome.MaximumSize = new Size(270, 0);
             lblProxProc = Tema.Rotulo("", 9F, cor: Tema.TextoSuave);
-            lblProxProc.Location = new Point(16, 112);
+            lblProxProc.Location = new Point(16, 94);
             lblProxProc.MaximumSize = new Size(270, 0);
             btnIniciar = Tema.Botao("Iniciar atendimento", true, 180);
-            btnIniciar.Location = new Point(16, 146);
+            btnIniciar.Location = new Point(16, 122);
             btnIniciar.Click += (_, _) => IniciarAtendimento();
             cartaoProximo.Controls.AddRange(new Control[] { tituloProx, lblProxHora, lblProxNome, lblProxProc, btnIniciar });
             direita.Controls.Add(cartaoProximo, 0, 1);
+
+            // Lembretes discretos no canto: aniversariantes, retornos e estoque baixo.
+            var cartaoLembretes = Tema.Cartao(new Padding(16, 12, 16, 12));
+            cartaoLembretes.Dock = DockStyle.Fill;
+            cartaoLembretes.Margin = new Padding(0, 10, 0, 0);
+            painelLembretes = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true };
+            cartaoLembretes.Controls.Add(painelLembretes);
+            direita.Controls.Add(cartaoLembretes, 0, 2);
             corpo.Controls.Add(direita, 1, 0);
 
             Corpo.Controls.Add(corpo);
@@ -211,6 +221,7 @@ namespace TrevoOdontologia.Forms
 
                 CarregarAgenda();
                 CarregarProximo();
+                CarregarLembretes();
                 MarcarDiasComConsulta();
             }
             catch (Exception ex)
@@ -269,7 +280,7 @@ namespace TrevoOdontologia.Forms
             bool emAndamento = (string)r["Status"] == "Em andamento";
             btnIniciar.Text = emAndamento ? "Abrir prontuário" : "Iniciar atendimento";
             btnIniciar.Visible = true;
-            btnIniciar.Top = lblProxProc.Bottom + 14;
+            btnIniciar.Top = lblProxProc.Bottom + 8;
         }
 
         private void MarcarDiasComConsulta()
@@ -286,6 +297,79 @@ namespace TrevoOdontologia.Forms
             Db.Executar(@"UPDATE Agendamentos SET Status = 'Em andamento', AtualizadoEm = CURRENT_TIMESTAMP
                           WHERE Id = $id AND Status IN ('Agendada', 'Confirmada');", "$id", proximoId);
             TrevoNavegacao.AbrirProntuario(this, proximoPaciente, "Prontuário");
+        }
+
+        // ================= Lembretes (canto inferior direito) =================
+
+        private void CarregarLembretes()
+        {
+            painelLembretes.SuspendLayout();
+            painelLembretes.Controls.Clear();
+
+            var titulo = Tema.Rotulo("Lembretes", 10.5F, FontStyle.Bold, Tema.VerdeEscuro);
+            titulo.Margin = new Padding(0, 0, 0, 6);
+            painelLembretes.Controls.Add(titulo);
+            int quantidade = 0;
+
+            // Aniversariantes de hoje, com atalho para mandar os parabéns pelo WhatsApp.
+            var aniversariantes = Db.Tabela(@"SELECT Id, NomeCompleto FROM Pacientes
+                WHERE Ativo = 1 AND strftime('%m-%d', DataNascimento) = strftime('%m-%d', 'now', 'localtime')
+                ORDER BY NomeCompleto;");
+            foreach (DataRow r in aniversariantes.Rows)
+            {
+                int id = Convert.ToInt32(r["Id"]);
+                string nome = (string)r["NomeCompleto"];
+                Link($"Aniversário: {nome.Split(' ')[0]} — enviar parabéns", () => Parabens(id));
+                quantidade++;
+            }
+
+            // Pacientes sem consulta realizada há mais de 6 meses e sem nada agendado.
+            long retornos = Db.Numero(@"SELECT COUNT(*) FROM Pacientes P WHERE P.Ativo = 1
+                AND EXISTS (SELECT 1 FROM Agendamentos A WHERE A.PacienteId = P.Id AND A.Status = 'Realizada')
+                AND NOT EXISTS (SELECT 1 FROM Agendamentos A WHERE A.PacienteId = P.Id AND A.Status = 'Realizada'
+                                AND A.DataConsulta >= date('now', 'localtime', '-6 months'))
+                AND NOT EXISTS (SELECT 1 FROM Agendamentos A WHERE A.PacienteId = P.Id
+                                AND A.DataConsulta >= date('now', 'localtime') AND A.Status IN ('Agendada', 'Confirmada'));");
+            if (retornos > 0 && Perfis.Pode("Relatórios"))
+            {
+                Link($"{retornos} paciente(s) para chamar de retorno", () => TrevoNavegacao.Abrir(this, "Relatórios"));
+                quantidade++;
+            }
+
+            long estoqueBaixo = Db.Numero("SELECT COUNT(*) FROM Materiais WHERE Ativo = 1 AND Quantidade <= Minimo AND Minimo > 0;");
+            if (estoqueBaixo > 0 && Perfis.Pode("Estoque"))
+            {
+                Link($"{estoqueBaixo} material(is) com estoque baixo", () => TrevoNavegacao.Abrir(this, "Estoque"));
+                quantidade++;
+            }
+
+            if (quantidade == 0)
+                painelLembretes.Controls.Add(Tema.Rotulo("Nenhum lembrete para hoje.", 9F, cor: Tema.TextoSuave));
+            painelLembretes.ResumeLayout();
+        }
+
+        private void Link(string texto, Action acao)
+        {
+            var link = new LinkLabel
+            {
+                Text = "•  " + texto,
+                AutoSize = true,
+                MaximumSize = new Size(280, 0),
+                LinkColor = Tema.Verde,
+                ActiveLinkColor = Tema.VerdeMedio,
+                LinkBehavior = LinkBehavior.HoverUnderline,
+                Font = Tema.Fonte(9F),
+                Margin = new Padding(0, 2, 0, 4)
+            };
+            link.LinkClicked += (_, _) => acao();
+            painelLembretes.Controls.Add(link);
+        }
+
+        private void Parabens(int pacienteId)
+        {
+            string modelo = Convert.ToString(Db.Escalar("SELECT Texto FROM ModelosMensagem WHERE Nome = 'Aniversário';"))
+                            ?? "Feliz aniversário, {nome}! Toda a equipe da Trevo Odontologia deseja um ano cheio de sorrisos.";
+            FrmComunicacao.AbrirWhatsApp(pacienteId, "Aniversário", FrmComunicacao.Preencher(modelo, pacienteId, 0));
         }
 
         // ================= Backup diário =================
