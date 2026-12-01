@@ -82,20 +82,16 @@ namespace TrevoOdontologia.Forms
                 Padding = new Padding(8, 12, 8, 10)
             };
 
-            var marca = new Panel { Dock = DockStyle.Top, Height = 112, BackColor = Verde };
+            var marca = new Panel { Dock = DockStyle.Top, Height = 124, BackColor = Verde };
             var logo = new PictureBox
             {
-                Size = new Size(46, 46),
-                Location = new Point(64, 0),
+                Size = new Size(64, 58),
+                Location = new Point((LarguraMenu - 16 - 64) / 2, 0),
                 SizeMode = PictureBoxSizeMode.Zoom,
-                BackColor = Color.Transparent
+                BackColor = Color.Transparent,
+                // Só o trevo, em branco, para ficar legível sobre o verde.
+                Image = Helpers.Logo.TrevoBranco()
             };
-            string caminhoLogo = Path.Combine(AppContext.BaseDirectory, "Assets", "TrevoLogo.jpeg");
-            if (File.Exists(caminhoLogo))
-            {
-                try { using (var img = Image.FromFile(caminhoLogo)) logo.Image = new Bitmap(img); }
-                catch { }
-            }
             marca.Controls.Add(logo);
             marca.Controls.Add(new Label
             {
@@ -104,7 +100,7 @@ namespace TrevoOdontologia.Forms
                 Height = 34,
                 TextAlign = ContentAlignment.MiddleCenter,
                 ForeColor = Color.White,
-                Font = new Font("Segoe UI", 16F, FontStyle.Bold)
+                Font = new Font("Georgia", 17F, FontStyle.Bold)
             });
             marca.Controls.Add(new Label
             {
@@ -139,6 +135,12 @@ namespace TrevoOdontologia.Forms
                 Padding = new Padding(0, 13, 0, 0),
                 Margin = Padding.Empty
             };
+            // Só rolagem vertical (evita a barra horizontal embaixo do menu).
+            navegacao.AutoScroll = false;
+            navegacao.HorizontalScroll.Enabled = false;
+            navegacao.HorizontalScroll.Visible = false;
+            navegacao.HorizontalScroll.Maximum = 0;
+            navegacao.AutoScroll = true;
             menu.Controls.Add(navegacao);
             menu.Controls.SetChildIndex(navegacao, 0);
 
@@ -152,7 +154,7 @@ namespace TrevoOdontologia.Forms
                 {
                     Text = item,
                     Tag = item,
-                    Width = 172,
+                    Width = LarguraMenu - 24,
                     Height = 38,
                     TextAlign = ContentAlignment.MiddleLeft,
                     Padding = new Padding(12, 0, 0, 0),

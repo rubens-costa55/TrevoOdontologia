@@ -96,7 +96,13 @@ namespace TrevoOdontologia.Data
             SqliteCommand cmd = conexao.CreateCommand();
             cmd.CommandText = sql;
             for (int i = 0; i < parametros.Length; i += 2)
-                cmd.Parameters.AddWithValue((string)parametros[i]!, parametros[i + 1] ?? DBNull.Value);
+            {
+                object valor = parametros[i + 1] ?? DBNull.Value;
+                // O provedor grava decimal como texto; como REAL a soma e a
+                // ordenação no SQLite funcionam direto.
+                if (valor is decimal d) valor = (double)d;
+                cmd.Parameters.AddWithValue((string)parametros[i]!, valor);
+            }
             return cmd;
         }
 
