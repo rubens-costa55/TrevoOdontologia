@@ -19,39 +19,10 @@ namespace TrevoOdontologia.Forms
             InitializeComponent();
             TrevoMenuLateral.Aplicar(this, "Agendamentos");
             ConfigurarTabela();
-            InicializarBanco();
             CarregarPacientes();
             PrepararHorarios();
             LimparFormulario();
             CarregarConsultas();
-        }
-
-        private void InicializarBanco()
-        {
-            using var conexao = Database.ObterConexao();
-            conexao.Open();
-
-            using var cmd = conexao.CreateCommand();
-            cmd.CommandText = @"
-                CREATE TABLE IF NOT EXISTS Agendamentos (
-                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    PacienteId INTEGER NOT NULL,
-                    DataConsulta TEXT NOT NULL,
-                    Hora TEXT NOT NULL,
-                    DuracaoMinutos INTEGER NOT NULL DEFAULT 60,
-                    Procedimento TEXT NOT NULL,
-                    Profissional TEXT NOT NULL,
-                    Status TEXT NOT NULL DEFAULT 'Agendada',
-                    Observacoes TEXT,
-                    CriadoEm TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                    AtualizadoEm TEXT,
-                    FOREIGN KEY (PacienteId) REFERENCES Pacientes(Id)
-                );
-
-                CREATE INDEX IF NOT EXISTS IX_Agendamentos_Data
-                ON Agendamentos(DataConsulta);";
-
-            cmd.ExecuteNonQuery();
         }
 
         private void ConfigurarTabela()

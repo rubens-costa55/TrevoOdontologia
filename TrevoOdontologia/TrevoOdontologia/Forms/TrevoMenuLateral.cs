@@ -142,12 +142,12 @@ namespace TrevoOdontologia.Forms
             menu.Controls.Add(navegacao);
             menu.Controls.SetChildIndex(navegacao, 0);
 
-            string[] itens = { "Dashboard", "Agendamentos", "Pacientes", "Prontuários",
-                "Odontograma", "Tratamentos", "Profissionais", "Financeiro",
-                "Documentos", "Comunicação", "Relatórios", "Configurações" };
-
-            foreach (string item in itens)
+            foreach (string item in Perfis.Modulos)
             {
+                // Esconde os módulos que o perfil do usuário não pode abrir.
+                if (!Perfis.Pode(item))
+                    continue;
+
                 var botao = new Button
                 {
                     Text = item,
@@ -165,7 +165,11 @@ namespace TrevoOdontologia.Forms
                 };
                 botao.FlatAppearance.BorderSize = 0;
                 botao.FlatAppearance.MouseOverBackColor = VerdeAtivo;
-                botao.Click += (s, e) => TrevoNavegacao.Abrir((Form)((Control)s).FindForm(), item);
+                botao.Click += (s, e) =>
+                {
+                    if (s is Control c && c.FindForm() is Form f)
+                        TrevoNavegacao.Abrir(f, item);
+                };
                 navegacao.Controls.Add(botao);
             }
 

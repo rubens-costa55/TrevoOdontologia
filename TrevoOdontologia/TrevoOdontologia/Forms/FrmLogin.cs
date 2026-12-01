@@ -54,10 +54,13 @@ namespace TrevoOdontologia.Forms
                     // O Dashboard é aberto sem ShowDialog para manter o loop de mensagens
                     // ativo enquanto os módulos são alternados.
                     Hide();
+                    Sessao.Iniciar(usuarioAutenticado);
 
                     FrmPrincipal frmPrincipal = new FrmPrincipal();
                     frmPrincipal.FormClosed += (s, args) =>
                     {
+                        Sessao.Encerrar();
+
                         if (IsDisposed)
                             return;
 

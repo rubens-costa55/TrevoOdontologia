@@ -5,8 +5,8 @@ namespace TrevoOdontologia.Forms
 {
     internal static class TrevoNavegacao
     {
-        private static FrmPrincipal _dashboard;
-        private static Form _paginaAtual;
+        private static FrmPrincipal? _dashboard;
+        private static Form? _paginaAtual;
         private static bool _trocandoTela;
 
         public static void RegistrarDashboard(FrmPrincipal dashboard) { _dashboard = dashboard; }
@@ -22,7 +22,14 @@ namespace TrevoOdontologia.Forms
                 return;
             }
 
-            Form novaTela;
+            if (!Perfis.Pode(destino))
+            {
+                MessageBox.Show("Seu perfil não tem acesso a " + destino + ".",
+                    "Trevo Odontologia", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            Form? novaTela;
             try { novaTela = CriarTela(destino); }
             catch (Exception ex)
             {
@@ -34,7 +41,7 @@ namespace TrevoOdontologia.Forms
             if (novaTela == null) return;
 
             _trocandoTela = true;
-            Form anterior = _paginaAtual;
+            Form? anterior = _paginaAtual;
             try
             {
                 _paginaAtual = novaTela;
@@ -92,7 +99,7 @@ namespace TrevoOdontologia.Forms
             _dashboard.Activate();
         }
 
-        private static Form CriarTela(string destino)
+        private static Form? CriarTela(string destino)
         {
             switch (destino)
             {

@@ -1,5 +1,6 @@
 ﻿
 using System;
+using System.Linq;
 using Microsoft.Data.Sqlite;
 using TrevoOdontologia.Data;
 using TrevoOdontologia.Models;
@@ -39,9 +40,9 @@ namespace TrevoOdontologia.Services
 
             inserir.CommandText = @"
                 INSERT INTO Usuarios
-                    (Nome, Usuario, SenhaHash, SenhaSalt, Ativo)
+                    (Nome, Usuario, SenhaHash, SenhaSalt, Ativo, Perfil)
                 VALUES
-                    ($nome, $usuario, $hash, $salt, 1);
+                    ($nome, $usuario, $hash, $salt, 1, 'Administrador');
             ";
 
             inserir.Parameters.AddWithValue("$nome", "Administrador");
@@ -72,7 +73,7 @@ namespace TrevoOdontologia.Services
             using SqliteCommand comando = conexao.CreateCommand();
 
             comando.CommandText = @"
-                SELECT Id, Nome, Usuario, SenhaHash, SenhaSalt, Ativo
+                SELECT Id, Nome, Usuario, SenhaHash, SenhaSalt, Ativo, Perfil
                 FROM Usuarios
                 WHERE Usuario = $usuario
                 LIMIT 1;
@@ -91,6 +92,7 @@ namespace TrevoOdontologia.Services
             string hash = leitor.GetString(3);
             string salt = leitor.GetString(4);
             bool ativo = leitor.GetInt32(5) == 1;
+            string perfil = leitor.IsDBNull(6) ? Perfis.Administrador : leitor.GetString(6);
 
             if (!ativo)
                 return false;
@@ -103,10 +105,38 @@ namespace TrevoOdontologia.Services
                 Id = id,
                 Nome = nome,
                 UsuarioLogin = usuarioBanco,
+                Perfil = perfil,
                 Ativo = ativo
             };
 
             return true;
+        }
+        /// <summary>Cria um usuário novo com a senha informada.</summary>
+        public static void CriarUsuario(string nome, string login, string? email, string perfil, string senha)
+        {
+            var credenciais = SegurancaSenha.GerarHash(senha);
+            Db.Executar(@"
+                INSERT INTO Usuarios (Nome, Usuario, Email, Perfil, SenhaHash, SenhaSalt, Ativo)
+                VALUES ($nome, $usuario, $email, $perfil, $hash, $salt, 1);",
+                "$nome", nome.Trim(), "$usuario", login.Trim(), "$email", Db.Nulo(email),
+                "$perfil", perfil, "$hash", credenciais.Hash, "$salt", credenciais.Salt);
+        }
+
+        /// <summary>Troca a senha de um usuário.</summary>
+        public static void DefinirSenha(int usuarioId, string novaSenha)
+        {
+            var credenciais = SegurancaSenha.GerarHash(novaSenha);
+            Db.Executar("UPDATE Usuarios SET SenhaHash = $hash, SenhaSalt = $salt WHERE Id = $id;",
+                "$hash", credenciais.Hash, "$salt", credenciais.Salt, "$id", usuarioId);
+        }
+
+        /// <summary>Regra mínima de senha: 8 caracteres, com letra e número.</summary>
+        public static string? ValidarForcaSenha(string senha)
+        {
+            if (senha.Length < 8) return "A senha precisa ter pelo menos 8 caracteres.";
+            if (!senha.Any(char.IsLetter) || !senha.Any(char.IsDigit))
+                return "A senha precisa ter letras e números.";
+            return null;
         }
     }
 }

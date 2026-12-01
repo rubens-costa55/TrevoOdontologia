@@ -9,6 +9,8 @@ namespace TrevoOdontologia.Models
 
         public string UsuarioLogin { get; set; } = string.Empty;
 
+        public string Perfil { get; set; } = Perfis.Administrador;
+
         public bool Ativo { get; set; } = true;
     }
 }
