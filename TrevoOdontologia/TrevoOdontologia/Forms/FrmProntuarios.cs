@@ -235,7 +235,7 @@ namespace TrevoOdontologia.Forms
 
             var btnCadastro = Tema.Botao("Editar cadastro", false, 130);
             btnCadastro.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            btnCadastro.Click += (_, _) => TrevoNavegacao.Abrir(this, "Pacientes");
+            btnCadastro.Click += (_, _) => { if (FrmPacientes.EditarPaciente(this, pacienteId)) AbrirFicha(pacienteId, AbaAtual()); };
             cartao.Controls.Add(btnCadastro);
             cartao.Resize += (_, _) => btnCadastro.Location = new Point(cartao.Width - btnCadastro.Width - 18, 24);
             return cartao;

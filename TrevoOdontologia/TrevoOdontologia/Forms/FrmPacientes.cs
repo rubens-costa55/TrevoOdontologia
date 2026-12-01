@@ -1,984 +1,259 @@
-﻿
-using System;
+﻿using System;
 using System.Data;
-using System.Drawing;
 using System.Linq;
-using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
-using Microsoft.Data.Sqlite;
 using TrevoOdontologia.Data;
+using TrevoOdontologia.Helpers;
 
 namespace TrevoOdontologia.Forms
 {
-    public partial class FrmPacientes : Form
+    public class FrmPacientes : TelaTrevo
     {
-        private int pacienteSelecionadoId;
-        // Id do paciente carregado pelo botão Editar. Só ele decide se
-        // o Salvar faz UPDATE; clicar em outra linha não muda a edição.
-        private int pacienteEmEdicaoId;
-        private Button btnEditar = null!;
-        private Button btnVerTodos = null!;
-        private bool carregandoSelecao;
+        public static readonly string[] Convenios =
+            { "Particular", "Amil", "Bradesco Saúde", "SulAmérica", "Unimed", "OdontoPrev", "Porto Seguro", "Hapvida" };
 
-        private static readonly Color VerdeTrevo =
-            Color.FromArgb(21, 94, 72);
-
-        private static readonly Color VerdeSelecao =
-            Color.FromArgb(35, 115, 88);
-
-        private static readonly Color VerdeAlternado =
-            Color.FromArgb(244, 248, 246);
-
-        public FrmPacientes()
+        public static readonly string[] Ufs =
         {
-            InitializeComponent();
-            TrevoMenuLateral.Aplicar(this, "Pacientes");
-            ConfigurarTela();
-            CarregarPacientes();
-        }
+            "", "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB",
+            "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO"
+        };
 
-        private void ConfigurarTela()
+        private readonly DataGridView grade;
+        private readonly TextBox txtPesquisa;
+        private readonly Label lblTotal;
+        private string filtro = "Ativos";
+
+        public FrmPacientes() : base("Pacientes", "Cadastro e acompanhamento dos pacientes.")
         {
-            dgvPacientes.ReadOnly = true;
-            dgvPacientes.AllowUserToAddRows = false;
-            dgvPacientes.AllowUserToDeleteRows = false;
-            dgvPacientes.AllowUserToOrderColumns = false;
-            dgvPacientes.MultiSelect = false;
-            dgvPacientes.SelectionMode =
-                DataGridViewSelectionMode.FullRowSelect;
-            dgvPacientes.EditMode =
-                DataGridViewEditMode.EditProgrammatically;
-            dgvPacientes.AutoSizeColumnsMode =
-                DataGridViewAutoSizeColumnsMode.Fill;
-            dgvPacientes.RowHeadersVisible = false;
+            AdicionarAcao("+  Novo paciente", (_, _) => { if (EditarPaciente(this, 0)) Carregar(); });
+            AdicionarAcao("Inativar / Reativar", (_, _) => ComPaciente(AlternarAtivo), false);
+            AdicionarAcao("Editar", (_, _) => ComPaciente(id => { if (EditarPaciente(this, id)) Carregar(); }), false);
+            AdicionarAcao("Abrir prontuário", (_, _) => ComPaciente(id => TrevoNavegacao.AbrirProntuario(this, id)), false);
 
-            dgvPacientes.EnableHeadersVisualStyles = false;
-            dgvPacientes.BackgroundColor = Color.White;
-            dgvPacientes.BorderStyle = BorderStyle.None;
-            dgvPacientes.GridColor = Color.FromArgb(225, 232, 228);
-            dgvPacientes.CellBorderStyle =
-                DataGridViewCellBorderStyle.SingleHorizontal;
+            var barra = CriarBarraFiltros();
+            txtPesquisa = CriarPesquisa(barra, "Pesquisar por nome, CPF ou telefone...", Carregar, 340);
+            CriarFiltrosAba(barra, new[] { "Ativos", "Particular", "Convênio", "Inativos", "Todos" }, f => { filtro = f; Carregar(); });
 
-            dgvPacientes.ColumnHeadersDefaultCellStyle.BackColor =
-                VerdeTrevo;
-            dgvPacientes.ColumnHeadersDefaultCellStyle.ForeColor =
-                Color.White;
-            dgvPacientes.ColumnHeadersDefaultCellStyle.SelectionBackColor =
-                VerdeTrevo;
-            dgvPacientes.ColumnHeadersDefaultCellStyle.SelectionForeColor =
-                Color.White;
-            dgvPacientes.ColumnHeadersDefaultCellStyle.Font =
-                new Font("Segoe UI", 9F, FontStyle.Bold);
-            dgvPacientes.ColumnHeadersHeight = 40;
-            dgvPacientes.ColumnHeadersHeightSizeMode =
-                DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
+            lblTotal = Tema.Rotulo("", 9F, cor: Tema.TextoSuave);
+            lblTotal.Dock = DockStyle.Bottom;
+            lblTotal.Padding = new Padding(2, 8, 0, 0);
+            Corpo.Controls.Add(lblTotal);
 
-            dgvPacientes.DefaultCellStyle.BackColor = Color.White;
-            dgvPacientes.DefaultCellStyle.ForeColor =
-                Color.FromArgb(45, 55, 50);
-            dgvPacientes.DefaultCellStyle.SelectionBackColor =
-                VerdeSelecao;
-            dgvPacientes.DefaultCellStyle.SelectionForeColor = Color.White;
-            dgvPacientes.DefaultCellStyle.Font =
-                new Font("Segoe UI", 9F);
-
-            dgvPacientes.RowsDefaultCellStyle.BackColor = Color.White;
-            dgvPacientes.RowsDefaultCellStyle.ForeColor =
-                Color.FromArgb(45, 55, 50);
-            dgvPacientes.RowsDefaultCellStyle.SelectionBackColor =
-                VerdeSelecao;
-            dgvPacientes.RowsDefaultCellStyle.SelectionForeColor =
-                Color.White;
-
-            dgvPacientes.AlternatingRowsDefaultCellStyle.BackColor =
-                VerdeAlternado;
-            dgvPacientes.AlternatingRowsDefaultCellStyle.SelectionBackColor =
-                VerdeSelecao;
-            dgvPacientes.AlternatingRowsDefaultCellStyle.SelectionForeColor =
-                Color.White;
-
-            dgvPacientes.RowTemplate.Height = 34;
-
-            // Botão Editar
-            btnEditar = new Button
+            grade = CriarGrade(Corpo);
+            grade.CellPainting += (_, e) => Tema.PintarStatus(grade, e, "Status");
+            grade.CellDoubleClick += (_, e) =>
             {
-                Name = "btnEditar",
-                Text = "Editar paciente",
-                Width = 125,
-                Height = 36,
-                BackColor = VerdeTrevo,
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-                Cursor = Cursors.Hand,
-                Margin = new Padding(0, 0, 10, 0)
+                if (e.RowIndex >= 0) TrevoNavegacao.AbrirProntuario(this, Convert.ToInt32(grade.Rows[e.RowIndex].Cells["Id"].Value));
+            };
+            grade.KeyDown += (_, e) =>
+            {
+                if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; ComPaciente(id => TrevoNavegacao.AbrirProntuario(this, id)); }
             };
 
-            btnEditar.FlatAppearance.BorderSize = 0;
-            btnEditar.Click += btnEditar_Click;
+            Load += (_, _) => { Carregar(); txtPesquisa.Focus(); };
+        }
 
-            if (!pnlBotoes.Controls.Contains(btnEditar))
+        private void ComPaciente(Action<int> acao)
+        {
+            if (grade.CurrentRow == null || grade.SelectedRows.Count == 0)
             {
-                pnlBotoes.Controls.Add(btnEditar);
-                pnlBotoes.Controls.SetChildIndex(btnEditar, 0);
+                Tema.Aviso("Selecione um paciente na tabela.");
+                return;
             }
-
-            // Novo botão: Ver todos os dados
-            btnVerTodos = new Button
-            {
-                Name = "btnVerTodos",
-                Text = "Ver todos os dados",
-                Width = 145,
-                Height = 36,
-                BackColor = Color.FromArgb(49, 128, 100),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-                Cursor = Cursors.Hand,
-                Margin = new Padding(0, 0, 10, 0)
-            };
-
-            btnVerTodos.FlatAppearance.BorderSize = 0;
-            btnVerTodos.Click += btnVerTodos_Click;
-
-            pnlBotoes.Controls.Add(btnVerTodos);
-            pnlBotoes.Controls.SetChildIndex(btnVerTodos, 1);
-
-            // Abre a ficha completa (prontuário, odontograma, tratamentos...).
-            var btnProntuario = new Button
-            {
-                Name = "btnProntuario",
-                Text = "Abrir prontuário",
-                Width = 140,
-                Height = 36,
-                BackColor = VerdeTrevo,
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-                Cursor = Cursors.Hand,
-                Margin = new Padding(0, 0, 10, 0)
-            };
-            btnProntuario.FlatAppearance.BorderSize = 0;
-            btnProntuario.Click += (_, _) => AbrirProntuario();
-            pnlBotoes.Controls.Add(btnProntuario);
-            pnlBotoes.Controls.SetChildIndex(btnProntuario, 2);
-            dgvPacientes.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) AbrirProntuario(); };
-
-            btnNovo.BackColor = Color.FromArgb(230, 238, 234);
-            btnNovo.ForeColor = VerdeTrevo;
-            btnNovo.FlatStyle = FlatStyle.Flat;
-            btnNovo.FlatAppearance.BorderSize = 0;
-
-            btnSalvar.BackColor = VerdeTrevo;
-            btnSalvar.ForeColor = Color.White;
-            btnSalvar.FlatStyle = FlatStyle.Flat;
-            btnSalvar.FlatAppearance.BorderSize = 0;
-
-            btnExcluir.BackColor = Color.FromArgb(180, 55, 55);
-            btnExcluir.ForeColor = Color.White;
-            btnExcluir.FlatStyle = FlatStyle.Flat;
-            btnExcluir.FlatAppearance.BorderSize = 0;
-
-            btnPesquisar.BackColor = VerdeTrevo;
-            btnPesquisar.ForeColor = Color.White;
-            btnPesquisar.FlatStyle = FlatStyle.Flat;
-            btnPesquisar.FlatAppearance.BorderSize = 0;
-
-            lblTotalPacientes.Text = "Pacientes encontrados: 0";
+            acao(Convert.ToInt32(grade.CurrentRow.Cells["Id"].Value));
         }
 
-        private void CarregarPacientes(string pesquisa = "")
+        private void Carregar()
         {
             try
             {
-                using SqliteConnection conexao = Database.ObterConexao();
-                conexao.Open();
+                string termo = txtPesquisa.Text.Trim();
+                string numeros = Regex.Replace(termo, @"\D", "");
+                DataTable t = Db.Tabela(@"
+                    SELECT P.Id, P.NomeCompleto AS Nome, COALESCE(P.CPF, '') AS CPF, P.DataNascimento,
+                           COALESCE(P.Telefone, '') AS Telefone,
+                           COALESCE(NULLIF(P.Convenio, ''), 'Particular') AS Convenio,
+                           (SELECT MAX(A.DataConsulta) FROM Agendamentos A
+                             WHERE A.PacienteId = P.Id AND A.Status = 'Realizada') AS Ultima,
+                           CASE P.Ativo WHEN 1 THEN 'Ativo' ELSE 'Inativo' END AS Status
+                    FROM Pacientes P
+                    WHERE ($t = '' OR P.NomeCompleto LIKE $l OR P.Telefone LIKE $l
+                           OR ($n <> '' AND (P.CPF LIKE $ln OR REPLACE(REPLACE(REPLACE(P.Telefone, '(', ''), ')', ''), '-', '') LIKE $ln)))
+                      AND CASE $f
+                            WHEN 'Ativos' THEN P.Ativo = 1
+                            WHEN 'Inativos' THEN P.Ativo = 0
+                            WHEN 'Particular' THEN P.Ativo = 1 AND COALESCE(NULLIF(P.Convenio, ''), 'Particular') = 'Particular'
+                            WHEN 'Convênio' THEN P.Ativo = 1 AND COALESCE(NULLIF(P.Convenio, ''), 'Particular') <> 'Particular'
+                            ELSE 1 END
+                    ORDER BY P.Ativo DESC, P.NomeCompleto;",
+                    "$t", termo, "$l", "%" + termo + "%", "$n", numeros, "$ln", "%" + numeros + "%", "$f", filtro);
 
-                using SqliteCommand comando = conexao.CreateCommand();
-
-                comando.CommandText = @"
-                    SELECT
-                        Id,
-                        NomeCompleto AS Nome,
-                        CPF,
-                        DataNascimento AS Nascimento,
-                        Telefone
-                    FROM Pacientes
-                    WHERE Ativo = 1
-                      AND (
-                            $pesquisa = ''
-                            OR NomeCompleto LIKE $filtro
-                            OR CPF LIKE $filtro
-                          )
-                    ORDER BY NomeCompleto;";
-
-                string termo = pesquisa?.Trim() ?? string.Empty;
-
-                comando.Parameters.AddWithValue("$pesquisa", termo);
-                comando.Parameters.AddWithValue("$filtro", "%" + termo + "%");
-
-                DataTable tabela = new DataTable();
-                tabela.Columns.Add("Id", typeof(long));
-                tabela.Columns.Add("Nome", typeof(string));
-                tabela.Columns.Add("CPF", typeof(string));
-                tabela.Columns.Add("Nascimento", typeof(string));
-                tabela.Columns.Add("Telefone", typeof(string));
-
-                using (SqliteDataReader leitor = comando.ExecuteReader())
+                t.Columns.Add("Idade", typeof(string));
+                t.Columns.Add("UltimaBr", typeof(string));
+                foreach (DataRow r in t.Rows)
                 {
-                    while (leitor.Read())
-                    {
-                        DataRow linha = tabela.NewRow();
-
-                        linha["Id"] = leitor.IsDBNull(0)
-                            ? 0L
-                            : Convert.ToInt64(leitor.GetValue(0));
-
-                        linha["Nome"] = ValorLeitor(leitor, 1);
-                        linha["CPF"] = Helpers.Tema.FormatarCpf(ValorLeitor(leitor, 2));
-                        linha["Nascimento"] = Helpers.Tema.DataBr(ValorLeitor(leitor, 3));
-                        linha["Telefone"] = ValorLeitor(leitor, 4);
-
-                        tabela.Rows.Add(linha);
-                    }
+                    int idade = Tema.Idade(r["DataNascimento"]);
+                    r["Idade"] = idade < 0 ? "" : idade + " anos";
+                    r["CPF"] = Tema.FormatarCpf(r["CPF"]);
+                    r["UltimaBr"] = Tema.DataBr(r["Ultima"]);
                 }
 
-                carregandoSelecao = true;
-
-                dgvPacientes.DataSource = null;
-                dgvPacientes.DataSource = tabela;
-
-                if (dgvPacientes.Columns["Id"] != null)
-                    dgvPacientes.Columns["Id"].Visible = false;
-
-                if (dgvPacientes.Columns["Nome"] != null)
-                    dgvPacientes.Columns["Nome"].HeaderText = "Nome";
-
-                if (dgvPacientes.Columns["CPF"] != null)
-                    dgvPacientes.Columns["CPF"].HeaderText = "CPF";
-
-                if (dgvPacientes.Columns["Nascimento"] != null)
-                    dgvPacientes.Columns["Nascimento"].HeaderText = "Nascimento";
-
-                if (dgvPacientes.Columns["Telefone"] != null)
-                    dgvPacientes.Columns["Telefone"].HeaderText = "Telefone";
-
-                lblTotalPacientes.Text =
-                    $"Pacientes encontrados: {tabela.Rows.Count}";
-
-                dgvPacientes.ClearSelection();
-                dgvPacientes.CurrentCell = null;
-
-                pacienteSelecionadoId = 0;
-                carregandoSelecao = false;
+                grade.DataSource = t;
+                Tema.Colunas(grade, ("Nome", "Nome"), ("Idade", "Idade"), ("CPF", "CPF"), ("Telefone", "Telefone"),
+                    ("Convenio", "Convênio"), ("UltimaBr", "Última consulta"), ("Status", "Status"));
+                grade.Columns["Nome"]!.FillWeight = 180;
+                grade.ClearSelection();
+                lblTotal.Text = $"{t.Rows.Count} paciente(s)  ·  Dê dois cliques para abrir o prontuário.";
             }
             catch (Exception ex)
             {
-                carregandoSelecao = false;
-
-                MessageBox.Show(
-                    "Não foi possível carregar os pacientes.\n\n" + ex.Message,
-                    "Trevo Odontologia",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
+                Tema.Erro("Não foi possível carregar os pacientes.", ex);
             }
         }
 
-        private static string ValorLeitor(
-            SqliteDataReader leitor,
-            int indice)
+        private void AlternarAtivo(int id)
         {
-            return leitor.IsDBNull(indice)
-                ? string.Empty
-                : Convert.ToString(leitor.GetValue(indice)) ?? string.Empty;
-        }
+            var linha = grade.CurrentRow!;
+            bool ativo = Convert.ToString(linha.Cells["Status"].Value) == "Ativo";
+            string nome = Convert.ToString(linha.Cells["Nome"].Value) ?? "";
 
-        private void dgvPacientes_CellClick(
-            object? sender,
-            DataGridViewCellEventArgs e)
-        {
-            if (carregandoSelecao || e.RowIndex < 0)
-                return;
-
-            object? valor =
-                dgvPacientes.Rows[e.RowIndex].Cells["Id"].Value;
-
-            if (valor == null || valor == DBNull.Value)
-                return;
-
-            pacienteSelecionadoId = Convert.ToInt32(valor);
-        }
-
-        private int ObterPacienteSelecionado()
-        {
-            if (dgvPacientes.CurrentRow != null &&
-                dgvPacientes.CurrentRow.Cells["Id"].Value != null)
+            if (ativo)
             {
-                pacienteSelecionadoId = Convert.ToInt32(
-                    dgvPacientes.CurrentRow.Cells["Id"].Value);
+                if (!Tema.Confirmar($"Inativar {nome}? O histórico é mantido e ele pode ser reativado depois.")) return;
+            }
+            else
+            {
+                // CPF é único entre ativos: confere antes de reativar.
+                string cpf = Convert.ToString(Db.Escalar("SELECT CPF FROM Pacientes WHERE Id = $id;", "$id", id)) ?? "";
+                if (cpf != "" && Db.Numero("SELECT COUNT(*) FROM Pacientes WHERE CPF = $c AND Ativo = 1 AND Id <> $id;",
+                        "$c", cpf, "$id", id) > 0)
+                {
+                    Tema.Aviso("Já existe outro paciente ativo com o mesmo CPF.");
+                    return;
+                }
+                if (!Tema.Confirmar($"Reativar {nome}?")) return;
             }
 
-            return pacienteSelecionadoId;
+            Db.Executar("UPDATE Pacientes SET Ativo = $a, AtualizadoEm = CURRENT_TIMESTAMP WHERE Id = $id;",
+                "$a", ativo ? 0 : 1, "$id", id);
+            Carregar();
         }
 
-        private void btnVerTodos_Click(object? sender, EventArgs e)
-        {
-            int id = ObterPacienteSelecionado();
+        // ================= Janela de cadastro (usada também pela ficha) =================
 
-            if (id <= 0)
+        public static bool EditarPaciente(IWin32Window dono, int id)
+        {
+            DataRow? p = null;
+            if (id > 0)
             {
-                MessageBox.Show(
-                    "Selecione um paciente na tabela para visualizar os dados.",
-                    "Trevo Odontologia",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Information);
-                return;
+                var t = Db.Tabela("SELECT * FROM Pacientes WHERE Id = $id;", "$id", id);
+                if (t.Rows.Count == 0) return false;
+                p = t.Rows[0];
             }
+            string Texto(string coluna) => p?[coluna] as string ?? "";
+
+            using var d = new DialogoCadastro(id == 0 ? "Novo paciente" : "Editar paciente", 620);
+            var nome = d.Texto("Nome completo *", Texto("NomeCompleto"), 150);
+            var cpf = d.Texto("CPF", Tema.FormatarCpf(Texto("CPF")), 14);
+            var nascimento = d.Data("Nascimento", Tema.DataIso(p?["DataNascimento"]), opcional: true);
+            var telefone = d.Texto("Telefone (com DDD)", Texto("Telefone"), 20);
+            var email = d.Texto("E-mail", Texto("Email"), 120);
+            var convenio = d.Lista("Convênio", Convenios, Texto("Convenio") == "" ? "Particular" : Texto("Convenio"), editavel: true);
+            var cep = d.Texto("CEP", Texto("CEP"), 9);
+            var logradouro = d.Texto("Logradouro", Texto("Logradouro"), 150);
+            var numero = d.Texto("Número", Texto("Numero"), 15);
+            var complemento = d.Texto("Complemento", Texto("Complemento"), 80);
+            var bairro = d.Texto("Bairro", Texto("Bairro"), 80);
+            var cidade = d.Texto("Cidade", Texto("Cidade"), 80);
+            var uf = d.Lista("UF", Ufs, Texto("UF"));
+            var obs = d.TextoLongo("Observações", Texto("Observacoes"), 60);
+
+            // Máscaras simples enquanto digita.
+            cpf.Leave += (_, _) => cpf.Text = Tema.FormatarCpf(Regex.Replace(cpf.Text, @"\D", ""));
+            telefone.Leave += (_, _) => telefone.Text = FormatarTelefone(telefone.Text);
+            cep.Leave += (_, _) =>
+            {
+                string n = Regex.Replace(cep.Text, @"\D", "");
+                if (n.Length == 8) cep.Text = n[..5] + "-" + n[5..];
+            };
+
+            string cpfNumeros = "";
+            d.Validar = () =>
+            {
+                if (nome.Text.Trim().Length < 3) return "Informe o nome completo do paciente.";
+                cpfNumeros = Regex.Replace(cpf.Text, @"\D", "");
+                if (cpfNumeros != "" && !ValidarCpf(cpfNumeros)) return "O CPF informado não é válido.";
+                if (cpfNumeros != "" && Db.Numero(@"SELECT COUNT(*) FROM Pacientes
+                        WHERE Ativo = 1 AND Id <> $id AND REPLACE(REPLACE(CPF, '.', ''), '-', '') = $c;",
+                        "$id", id, "$c", cpfNumeros) > 0)
+                    return "Já existe um paciente ativo com esse CPF.";
+                if (nascimento.Checked && nascimento.Value.Date > DateTime.Today) return "A data de nascimento não pode ser futura.";
+                string fone = Regex.Replace(telefone.Text, @"\D", "");
+                if (fone != "" && fone.Length is < 10 or > 11) return "Informe o telefone com DDD, por exemplo (11) 98765-4321.";
+                if (email.Text.Trim() != "" && !Regex.IsMatch(email.Text.Trim(), @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
+                    return "O e-mail informado não é válido.";
+                return null;
+            };
+
+            if (d.ShowDialog(dono) != DialogResult.OK) return false;
+
+            object[] parametros =
+            {
+                "$nome", nome.Text.Trim(), "$cpf", Db.Nulo(cpfNumeros),
+                "$nasc", nascimento.Checked ? (object)Db.Data(nascimento.Value) : DBNull.Value,
+                "$tel", Db.Nulo(FormatarTelefone(telefone.Text)), "$email", Db.Nulo(email.Text),
+                "$conv", Db.Nulo(convenio.Text), "$cep", Db.Nulo(cep.Text), "$log", Db.Nulo(logradouro.Text),
+                "$num", Db.Nulo(numero.Text), "$comp", Db.Nulo(complemento.Text), "$bairro", Db.Nulo(bairro.Text),
+                "$cid", Db.Nulo(cidade.Text), "$uf", Db.Nulo(uf.Text), "$obs", Db.Nulo(obs.Text), "$id", id
+            };
 
             try
             {
-                using SqliteConnection conexao = Database.ObterConexao();
-                conexao.Open();
-
-                using SqliteCommand comando = conexao.CreateCommand();
-
-                comando.CommandText = @"
-                    SELECT
-                        NomeCompleto,
-                        CPF,
-                        DataNascimento,
-                        Telefone,
-                        Email,
-                        CEP,
-                        Logradouro,
-                        Numero,
-                        Complemento,
-                        Bairro,
-                        Cidade,
-                        UF,
-                        Observacoes
-                    FROM Pacientes
-                    WHERE Id = $id
-                      AND Ativo = 1;";
-
-                comando.Parameters.AddWithValue("$id", id);
-
-                using SqliteDataReader leitor = comando.ExecuteReader();
-
-                if (!leitor.Read())
-                {
-                    MessageBox.Show(
-                        "Paciente não encontrado ou já excluído.",
-                        "Trevo Odontologia",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Warning);
-
-                    return;
-                }
-
-                string nascimento = TextoColuna(leitor, "DataNascimento");
-
-                if (DateTime.TryParse(nascimento, out DateTime data))
-                    nascimento = data.ToString("dd/MM/yyyy");
-
-                StringBuilder dados = new StringBuilder();
-
-                dados.AppendLine("DADOS COMPLETOS DO PACIENTE");
-                dados.AppendLine(new string('─', 45));
-                dados.AppendLine();
-                dados.AppendLine("Nome completo: " +
-                    TextoColuna(leitor, "NomeCompleto"));
-                dados.AppendLine("CPF: " +
-                    TextoColuna(leitor, "CPF"));
-                dados.AppendLine("Data de nascimento: " + nascimento);
-                dados.AppendLine("Telefone: " +
-                    TextoColuna(leitor, "Telefone"));
-                dados.AppendLine("E-mail: " +
-                    TextoColuna(leitor, "Email"));
-                dados.AppendLine();
-                dados.AppendLine("ENDEREÇO");
-                dados.AppendLine(new string('─', 45));
-                dados.AppendLine("CEP: " +
-                    TextoColuna(leitor, "CEP"));
-                dados.AppendLine("Logradouro: " +
-                    TextoColuna(leitor, "Logradouro"));
-                dados.AppendLine("Número: " +
-                    TextoColuna(leitor, "Numero"));
-                dados.AppendLine("Complemento: " +
-                    TextoColuna(leitor, "Complemento"));
-                dados.AppendLine("Bairro: " +
-                    TextoColuna(leitor, "Bairro"));
-                dados.AppendLine("Cidade: " +
-                    TextoColuna(leitor, "Cidade"));
-                dados.AppendLine("UF: " +
-                    TextoColuna(leitor, "UF"));
-                dados.AppendLine();
-                dados.AppendLine("OBSERVAÇÕES");
-                dados.AppendLine(new string('─', 45));
-                dados.AppendLine(
-                    TextoColuna(leitor, "Observacoes") is string observacoes &&
-                    !string.IsNullOrWhiteSpace(observacoes)
-                        ? observacoes
-                        : "Nenhuma observação cadastrada.");
-
-                using Form telaDetalhes = new Form
-                {
-                    Text = "Trevo Odontologia - Dados do paciente",
-                    StartPosition = FormStartPosition.CenterParent,
-                    Size = new Size(650, 650),
-                    MinimumSize = new Size(500, 450),
-                    BackColor = Color.White,
-                    Font = new Font("Segoe UI", 10F),
-                    ShowInTaskbar = false
-                };
-
-                Panel topo = new Panel
-                {
-                    Dock = DockStyle.Top,
-                    Height = 78,
-                    BackColor = VerdeTrevo
-                };
-
-                Label titulo = new Label
-                {
-                    Text = "Dados do paciente",
-                    Font = new Font("Segoe UI", 17F, FontStyle.Bold),
-                    ForeColor = Color.White,
-                    AutoSize = true,
-                    Location = new Point(22, 12)
-                };
-
-                Label subtitulo = new Label
-                {
-                    Text = "Visualização completa do cadastro",
-                    Font = new Font("Segoe UI", 9F),
-                    ForeColor = Color.White,
-                    AutoSize = true,
-                    Location = new Point(24, 46)
-                };
-
-                topo.Controls.Add(titulo);
-                topo.Controls.Add(subtitulo);
-
-                TextBox txtDados = new TextBox
-                {
-                    Multiline = true,
-                    ReadOnly = true,
-                    ScrollBars = ScrollBars.Vertical,
-                    WordWrap = true,
-                    Dock = DockStyle.Fill,
-                    BorderStyle = BorderStyle.FixedSingle,
-                    BackColor = Color.White,
-                    ForeColor = Color.FromArgb(45, 55, 50),
-                    Font = new Font("Segoe UI", 10F),
-                    Text = dados.ToString(),
-                    TabStop = true
-                };
-
-                Panel painelTexto = new Panel
-                {
-                    Dock = DockStyle.Fill,
-                    Padding = new Padding(20),
-                    BackColor = Color.White
-                };
-
-                painelTexto.Controls.Add(txtDados);
-
-                Panel rodape = new Panel
-                {
-                    Dock = DockStyle.Bottom,
-                    Height = 62,
-                    BackColor = Color.FromArgb(244, 248, 246)
-                };
-
-                Button btnFechar = new Button
-                {
-                    Text = "Fechar",
-                    Width = 110,
-                    Height = 36,
-                    BackColor = VerdeTrevo,
-                    ForeColor = Color.White,
-                    FlatStyle = FlatStyle.Flat,
-                    Anchor = AnchorStyles.Right | AnchorStyles.Top,
-                    Location = new Point(510, 13),
-                    DialogResult = DialogResult.OK,
-                    Cursor = Cursors.Hand
-                };
-
-                btnFechar.FlatAppearance.BorderSize = 0;
-                btnFechar.Click += (s, args) => telaDetalhes.Close();
-
-                rodape.Controls.Add(btnFechar);
-
-                telaDetalhes.Controls.Add(painelTexto);
-                telaDetalhes.Controls.Add(rodape);
-                telaDetalhes.Controls.Add(topo);
-
-                telaDetalhes.Shown += (s, args) =>
-                {
-                    btnFechar.Location = new Point(
-                        rodape.ClientSize.Width - btnFechar.Width - 20,
-                        13);
-                };
-
-                rodape.Resize += (s, args) =>
-                {
-                    btnFechar.Location = new Point(
-                        rodape.ClientSize.Width - btnFechar.Width - 20,
-                        13);
-                };
-
-                telaDetalhes.AcceptButton = btnFechar;
-
-                telaDetalhes.ShowDialog(this);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(
-                    "Não foi possível visualizar os dados do paciente.\n\n" +
-                    ex.Message,
-                    "Trevo Odontologia",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
-            }
-        }
-
-        private void AbrirProntuario()
-        {
-            int id = ObterPacienteSelecionado();
-            if (id <= 0)
-            {
-                MessageBox.Show("Selecione um paciente na tabela.", "Trevo Odontologia",
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-            TrevoNavegacao.AbrirProntuario(this, id);
-        }
-
-        private void btnEditar_Click(object? sender, EventArgs e)
-        {
-            int id = ObterPacienteSelecionado();
-
-            if (id <= 0)
-            {
-                MessageBox.Show(
-                    "Selecione um paciente na tabela para editar.",
-                    "Trevo Odontologia",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
-                return;
-            }
-
-            try
-            {
-                using SqliteConnection conexao = Database.ObterConexao();
-                conexao.Open();
-
-                using SqliteCommand comando = conexao.CreateCommand();
-
-                comando.CommandText = @"
-                    SELECT *
-                    FROM Pacientes
-                    WHERE Id = $id
-                      AND Ativo = 1;";
-
-                comando.Parameters.AddWithValue("$id", id);
-
-                using SqliteDataReader leitor = comando.ExecuteReader();
-
-                if (!leitor.Read())
-                {
-                    MessageBox.Show(
-                        "Paciente não encontrado ou já excluído.",
-                        "Trevo Odontologia",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Warning);
-
-                    LimparCampos();
-                    CarregarPacientes(txtPesquisa.Text);
-                    return;
-                }
-
-                pacienteEmEdicaoId = id;
-                txtNome.Text = TextoColuna(leitor, "NomeCompleto");
-                txtCPF.Text = TextoColuna(leitor, "CPF");
-                txtTelefone.Text = TextoColuna(leitor, "Telefone");
-                txtEmail.Text = TextoColuna(leitor, "Email");
-                txtCEP.Text = TextoColuna(leitor, "CEP");
-                txtLogradouro.Text = TextoColuna(leitor, "Logradouro");
-                txtNumero.Text = TextoColuna(leitor, "Numero");
-                txtComplemento.Text = TextoColuna(leitor, "Complemento");
-                txtBairro.Text = TextoColuna(leitor, "Bairro");
-                txtCidade.Text = TextoColuna(leitor, "Cidade");
-                txtUF.Text = TextoColuna(leitor, "UF");
-                txtObservacoes.Text = TextoColuna(leitor, "Observacoes");
-
-                string nascimento = TextoColuna(leitor, "DataNascimento");
-
-                if (DateTime.TryParse(nascimento, out DateTime data))
-                {
-                    dtpNascimento.Value = data;
-                    dtpNascimento.Checked = true;
-                }
+                if (id == 0)
+                    Db.Executar(@"INSERT INTO Pacientes
+                        (NomeCompleto, CPF, DataNascimento, Telefone, Email, Convenio, CEP, Logradouro, Numero,
+                         Complemento, Bairro, Cidade, UF, Observacoes)
+                        VALUES ($nome, $cpf, $nasc, $tel, $email, $conv, $cep, $log, $num, $comp, $bairro, $cid, $uf, $obs);", parametros);
                 else
-                {
-                    dtpNascimento.Value = DateTime.Today;
-                    dtpNascimento.Checked = false;
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(
-                    "Não foi possível carregar o paciente para edição.\n\n" +
-                    ex.Message,
-                    "Trevo Odontologia",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
-            }
-        }
-
-        private static string TextoColuna(
-            SqliteDataReader leitor,
-            string coluna)
-        {
-            int indice = leitor.GetOrdinal(coluna);
-
-            return leitor.IsDBNull(indice)
-                ? string.Empty
-                : Convert.ToString(leitor.GetValue(indice)) ?? string.Empty;
-        }
-
-        private void btnSalvar_Click(object? sender, EventArgs e)
-        {
-            if (string.IsNullOrWhiteSpace(txtNome.Text))
-            {
-                MessageBox.Show(
-                    "Informe o nome completo do paciente.",
-                    "Validação",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
-
-                txtNome.Focus();
-                return;
-            }
-
-            string cpf = ApenasNumeros(txtCPF.Text);
-
-            if (!string.IsNullOrWhiteSpace(cpf) && !ValidarCPF(cpf))
-            {
-                MessageBox.Show(
-                    "O CPF informado não é válido.",
-                    "Validação",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
-
-                txtCPF.Focus();
-                return;
-            }
-
-            if (dtpNascimento.Checked &&
-                dtpNascimento.Value.Date > DateTime.Today)
-            {
-                MessageBox.Show(
-                    "A data de nascimento não pode ser futura.",
-                    "Validação",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
-                return;
-            }
-
-            try
-            {
-                using SqliteConnection conexao = Database.ObterConexao();
-                conexao.Open();
-
-                if (!string.IsNullOrWhiteSpace(cpf))
-                {
-                    using SqliteCommand verificar = conexao.CreateCommand();
-
-                    verificar.CommandText = @"
-                        SELECT COUNT(*)
-                        FROM Pacientes
-                        WHERE REPLACE(
-                                  REPLACE(
-                                      REPLACE(
-                                          REPLACE(CPF, '.', ''),
-                                      '-', ''),
-                                  ' ', ''),
-                              '/', '') = $cpf
-                          AND Id <> $id
-                          AND Ativo = 1
-                          AND CPF IS NOT NULL
-                          AND TRIM(CPF) <> '';";
-
-                    verificar.Parameters.AddWithValue("$cpf", cpf);
-                    verificar.Parameters.AddWithValue("$id", pacienteEmEdicaoId);
-
-                    if (Convert.ToInt64(verificar.ExecuteScalar()) > 0)
-                    {
-                        MessageBox.Show(
-                            "Já existe um paciente ativo cadastrado com esse CPF.",
-                            "Cadastro de pacientes",
-                            MessageBoxButtons.OK,
-                            MessageBoxIcon.Warning);
-                        return;
-                    }
-                }
-
-                using SqliteCommand comando = conexao.CreateCommand();
-
-                if (pacienteEmEdicaoId == 0)
-                {
-                    comando.CommandText = @"
-                        INSERT INTO Pacientes
-                        (
-                            NomeCompleto, CPF, DataNascimento, Telefone,
-                            Email, CEP, Logradouro, Numero, Complemento,
-                            Bairro, Cidade, UF, Observacoes
-                        )
-                        VALUES
-                        (
-                            $nome, $cpf, $nascimento, $telefone,
-                            $email, $cep, $logradouro, $numero, $complemento,
-                            $bairro, $cidade, $uf, $observacoes
-                        );";
-                }
-                else
-                {
-                    comando.CommandText = @"
-                        UPDATE Pacientes SET
-                            NomeCompleto = $nome,
-                            CPF = $cpf,
-                            DataNascimento = $nascimento,
-                            Telefone = $telefone,
-                            Email = $email,
-                            CEP = $cep,
-                            Logradouro = $logradouro,
-                            Numero = $numero,
-                            Complemento = $complemento,
-                            Bairro = $bairro,
-                            Cidade = $cidade,
-                            UF = $uf,
-                            Observacoes = $observacoes,
-                            AtualizadoEm = CURRENT_TIMESTAMP
-                        WHERE Id = $id
-                          AND Ativo = 1;";
-
-                    comando.Parameters.AddWithValue("$id", pacienteEmEdicaoId);
-                }
-
-                comando.Parameters.AddWithValue("$nome", txtNome.Text.Trim());
-
-                comando.Parameters.AddWithValue(
-                    "$cpf",
-                    string.IsNullOrWhiteSpace(cpf)
-                        ? DBNull.Value
-                        : cpf);
-
-                comando.Parameters.AddWithValue(
-                    "$nascimento",
-                    dtpNascimento.Checked
-                        ? dtpNascimento.Value.ToString("yyyy-MM-dd")
-                        : DBNull.Value);
-
-                comando.Parameters.AddWithValue("$telefone", ValorOuNulo(txtTelefone.Text));
-                comando.Parameters.AddWithValue("$email", ValorOuNulo(txtEmail.Text));
-                comando.Parameters.AddWithValue("$cep", ValorOuNulo(txtCEP.Text));
-                comando.Parameters.AddWithValue("$logradouro", ValorOuNulo(txtLogradouro.Text));
-                comando.Parameters.AddWithValue("$numero", ValorOuNulo(txtNumero.Text));
-                comando.Parameters.AddWithValue("$complemento", ValorOuNulo(txtComplemento.Text));
-                comando.Parameters.AddWithValue("$bairro", ValorOuNulo(txtBairro.Text));
-                comando.Parameters.AddWithValue("$cidade", ValorOuNulo(txtCidade.Text));
-                comando.Parameters.AddWithValue("$uf", ValorOuNulo(txtUF.Text.ToUpperInvariant()));
-                comando.Parameters.AddWithValue("$observacoes", ValorOuNulo(txtObservacoes.Text));
-
-                int afetadas = comando.ExecuteNonQuery();
-
-                if (pacienteEmEdicaoId != 0 && afetadas == 0)
-                {
-                    MessageBox.Show(
-                        "O paciente não foi atualizado. Verifique se ele ainda está ativo.",
-                        "Trevo Odontologia",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Warning);
-                    return;
-                }
-
-                MessageBox.Show(
-                    pacienteEmEdicaoId == 0
-                        ? "Paciente cadastrado com sucesso."
-                        : "Cadastro do paciente atualizado com sucesso.",
-                    "Trevo Odontologia",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Information);
-
-                LimparCampos();
-                CarregarPacientes(txtPesquisa.Text);
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(
-                    "Não foi possível salvar o paciente.\n\n" + ex.Message,
-                    "Trevo Odontologia",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
-            }
-        }
-
-        private void btnExcluir_Click(object? sender, EventArgs e)
-        {
-            int id = ObterPacienteSelecionado();
-
-            if (id <= 0)
-            {
-                MessageBox.Show(
-                    "Selecione um paciente na tabela.",
-                    "Trevo Odontologia",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
-                return;
-            }
-
-            if (MessageBox.Show(
-                "Deseja realmente remover este paciente da listagem?",
-                "Confirmar exclusão",
-                MessageBoxButtons.YesNo,
-                MessageBoxIcon.Question) != DialogResult.Yes)
-                return;
-
-            try
-            {
-                using SqliteConnection conexao = Database.ObterConexao();
-                conexao.Open();
-
-                using SqliteCommand comando = conexao.CreateCommand();
-
-                comando.CommandText = @"
-                    UPDATE Pacientes
-                    SET Ativo = 0,
+                    Db.Executar(@"UPDATE Pacientes SET NomeCompleto = $nome, CPF = $cpf, DataNascimento = $nasc,
+                        Telefone = $tel, Email = $email, Convenio = $conv, CEP = $cep, Logradouro = $log, Numero = $num,
+                        Complemento = $comp, Bairro = $bairro, Cidade = $cid, UF = $uf, Observacoes = $obs,
                         AtualizadoEm = CURRENT_TIMESTAMP
-                    WHERE Id = $id
-                      AND Ativo = 1;";
-
-                comando.Parameters.AddWithValue("$id", id);
-
-                int afetadas = comando.ExecuteNonQuery();
-
-                if (afetadas == 0)
-                {
-                    MessageBox.Show(
-                        "O paciente não foi encontrado como ativo.",
-                        "Trevo Odontologia",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Warning);
-                }
-                else
-                {
-                    MessageBox.Show(
-                        "Paciente removido da listagem.",
-                        "Trevo Odontologia",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Information);
-                }
-
-                LimparCampos();
-                CarregarPacientes(txtPesquisa.Text);
+                        WHERE Id = $id;", parametros);
+                return true;
             }
             catch (Exception ex)
             {
-                MessageBox.Show(
-                    "Não foi possível remover o paciente.\n\n" + ex.Message,
-                    "Trevo Odontologia",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
-            }
-        }
-
-        private void btnNovo_Click(object? sender, EventArgs e)
-        {
-            LimparCampos();
-            txtNome.Focus();
-        }
-
-        private void btnPesquisar_Click(object? sender, EventArgs e)
-        {
-            CarregarPacientes(txtPesquisa.Text);
-        }
-
-        private void txtPesquisa_KeyDown(object? sender, KeyEventArgs e)
-        {
-            if (e.KeyCode == Keys.Enter)
-            {
-                e.SuppressKeyPress = true;
-                CarregarPacientes(txtPesquisa.Text);
-            }
-        }
-
-        private void btnVoltar_Click(object? sender, EventArgs e)
-        {
-            Close();
-        }
-
-        private void LimparCampos()
-        {
-            pacienteSelecionadoId = 0;
-            pacienteEmEdicaoId = 0;
-
-            txtNome.Clear();
-            txtCPF.Clear();
-            txtTelefone.Clear();
-            txtEmail.Clear();
-            txtCEP.Clear();
-            txtLogradouro.Clear();
-            txtNumero.Clear();
-            txtComplemento.Clear();
-            txtBairro.Clear();
-            txtCidade.Clear();
-            txtUF.Clear();
-            txtObservacoes.Clear();
-
-            dtpNascimento.Value = DateTime.Today;
-            dtpNascimento.Checked = false;
-
-            dgvPacientes.ClearSelection();
-            dgvPacientes.CurrentCell = null;
-        }
-
-        private static object ValorOuNulo(string texto)
-        {
-            return string.IsNullOrWhiteSpace(texto)
-                ? DBNull.Value
-                : texto.Trim();
-        }
-
-        private static string ApenasNumeros(string texto)
-        {
-            return System.Text.RegularExpressions.Regex.Replace(
-                texto ?? string.Empty, @"\D", string.Empty);
-        }
-
-        private static bool ValidarCPF(string cpf)
-        {
-            if (cpf.Length != 11 || cpf.Distinct().Count() == 1)
+                Tema.Erro("Não foi possível salvar o paciente.", ex);
                 return false;
+            }
+        }
+
+        private static string FormatarTelefone(string texto)
+        {
+            string n = Regex.Replace(texto ?? "", @"\D", "");
+            return n.Length switch
+            {
+                11 => $"({n[..2]}) {n[2..7]}-{n[7..]}",
+                10 => $"({n[..2]}) {n[2..6]}-{n[6..]}",
+                _ => (texto ?? "").Trim()
+            };
+        }
+
+        private static bool ValidarCpf(string cpf)
+        {
+            if (cpf.Length != 11 || cpf.Distinct().Count() == 1) return false;
 
             int soma = 0;
-
-            for (int i = 0; i < 9; i++)
-                soma += (cpf[i] - '0') * (10 - i);
-
+            for (int i = 0; i < 9; i++) soma += (cpf[i] - '0') * (10 - i);
             int resto = soma % 11;
-            int digito1 = resto < 2 ? 0 : 11 - resto;
-
-            if (digito1 != cpf[9] - '0')
-                return false;
+            if ((resto < 2 ? 0 : 11 - resto) != cpf[9] - '0') return false;
 
             soma = 0;
-
-            for (int i = 0; i < 10; i++)
-                soma += (cpf[i] - '0') * (11 - i);
-
+            for (int i = 0; i < 10; i++) soma += (cpf[i] - '0') * (11 - i);
             resto = soma % 11;
-            int digito2 = resto < 2 ? 0 : 11 - resto;
-
-            return digito2 == cpf[10] - '0';
+            return (resto < 2 ? 0 : 11 - resto) == cpf[10] - '0';
         }
     }
 }
