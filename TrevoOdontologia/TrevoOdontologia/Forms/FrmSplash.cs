@@ -39,27 +39,44 @@ namespace TrevoOdontologia.Forms
             timerCarregamento.Start();
         }
 
+        private Panel? barraProgresso;
+
         private void CarregarLogo()
         {
-            string caminhoLogo = Path.Combine(
-                AppContext.BaseDirectory,
-                "Assets",
-                "TrevoLogo.jpeg");
+            // Logo original recortada, sem o quadrado cinza do JPEG.
+            // Ela já traz o nome, então o título em texto fica oculto.
+            picLogo.Image = Helpers.Logo.Completa() is { } logo ? new Bitmap(logo) : null;
+            lblNomeClinica.Visible = picLogo.Image == null;
+            Icon = Helpers.Logo.Icone() ?? Icon;
 
-            if (!File.Exists(caminhoLogo))
-                return;
-
-            try
+            // Barra de progresso verde e fina no lugar da azul do Windows.
+            if (barraProgresso == null && prgCarregamento.Parent is TableLayoutPanel tabela)
             {
-                using (Image imagemOriginal = Image.FromFile(caminhoLogo))
+                var celula = tabela.GetCellPosition(prgCarregamento);
+                prgCarregamento.Visible = false;
+                barraProgresso = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+                barraProgresso.Paint += (_, e) =>
                 {
-                    picLogo.Image = new Bitmap(imagemOriginal);
-                }
+                    var g = e.Graphics;
+                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    int altura = Math.Max(2, Math.Min(8, barraProgresso.Height - 1)), y = (barraProgresso.Height - altura) / 2, largura = barraProgresso.Width - 1;
+                    using var trilho = new SolidBrush(Helpers.Tema.VerdeClaro);
+                    using var preenchido = new SolidBrush(Helpers.Tema.Verde);
+                    Arredondado(g, trilho, 0, y, largura, altura);
+                    int w = (int)(largura * progresso / 100.0);
+                    if (w >= altura) Arredondado(g, preenchido, 0, y, w, altura);
+                };
+                tabela.Controls.Add(barraProgresso, celula.Column, celula.Row);
             }
-            catch (Exception)
-            {
-                // A tela continua funcionando se a logo não carregar.
-            }
+        }
+
+        private static void Arredondado(Graphics g, Brush pincel, int x, int y, int w, int h)
+        {
+            using var caminho = new System.Drawing.Drawing2D.GraphicsPath();
+            caminho.AddArc(x, y, h, h, 90, 180);
+            caminho.AddArc(x + w - h, y, h, h, 270, 180);
+            caminho.CloseFigure();
+            g.FillPath(pincel, caminho);
         }
 
         private void TimerCarregamento_Tick(object? sender, EventArgs e)
@@ -68,6 +85,7 @@ namespace TrevoOdontologia.Forms
             {
                 progresso = Math.Min(progresso + 2, 100);
                 prgCarregamento.Value = progresso;
+                barraProgresso?.Invalidate();
 
                 if (progresso < 30)
                 {

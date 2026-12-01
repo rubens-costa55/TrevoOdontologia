@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -16,13 +16,25 @@ namespace TrevoOdontologia.Helpers
     {
         private static Bitmap? original;
         private static List<(int inicio, int fim)>? faixas;
-        private static Bitmap? completa, trevoBranco, marcaBranca;
+        private static Bitmap? completa, trevoBranco, marcaBranca, trevoColorido;
+        private static Icon? icone;
 
         /// <summary>Logo inteira com as cores originais, recortada e com fundo branco.</summary>
         public static Image? Completa() => completa ??= Gerar(0, int.MaxValue, branca: false);
 
         /// <summary>Só o trevo, em branco com fundo transparente (para fundos verdes).</summary>
         public static Image? TrevoBranco() => trevoBranco ??= Gerar(0, 0, branca: true);
+
+        /// <summary>Só o trevo, nas cores originais e com fundo transparente (ícone).</summary>
+        public static Image? TrevoColorido() => trevoColorido ??= Gerar(0, 0, branca: false, transparente: true);
+
+        /// <summary>Ícone do programa (o mesmo do .exe, gerado a partir do trevo).</summary>
+        public static Icon? Icone()
+        {
+            if (icone != null) return icone;
+            try { return icone = Environment.ProcessPath is { } exe ? Icon.ExtractAssociatedIcon(exe) : null; }
+            catch { return null; }
+        }
 
         /// <summary>Trevo + letreiro TREVO, em branco com fundo transparente.</summary>
         public static Image? MarcaBranca() => marcaBranca ??= Gerar(0, 1, branca: true);
@@ -86,7 +98,7 @@ namespace TrevoOdontologia.Helpers
         }
 
         /// <summary>Recorta as faixas [primeira..ultima] da imagem.</summary>
-        private static Bitmap? Gerar(int primeira, int ultima, bool branca)
+        private static Bitmap? Gerar(int primeira, int ultima, bool branca, bool transparente = false)
         {
             Bitmap? bmp = Carregar();
             if (bmp == null) return null;
@@ -107,7 +119,7 @@ namespace TrevoOdontologia.Helpers
                         if (x > direita) direita = x;
                     }
 
-            int margem = branca ? 2 : 24;
+            int margem = branca || transparente ? 2 : 24;
             var area = Rectangle.Intersect(
                 new Rectangle(esquerda - margem, topo - margem, direita - esquerda + 1 + 2 * margem, base_ - topo + 1 + 2 * margem),
                 new Rectangle(0, 0, bmp.Width, bmp.Height));
@@ -128,6 +140,14 @@ namespace TrevoOdontologia.Helpers
                     {
                         // Quanto mais escuro o traço, mais opaco o branco.
                         saida[o] = saida[o + 1] = saida[o + 2] = 255;
+                        saida[o + 3] = (byte)Math.Clamp((238 - lum) * 4, 0, 255);
+                    }
+                    else if (transparente)
+                    {
+                        // Cor original; o fundo branco vira transparência.
+                        saida[o] = px[i];
+                        saida[o + 1] = px[i + 1];
+                        saida[o + 2] = px[i + 2];
                         saida[o + 3] = (byte)Math.Clamp((238 - lum) * 4, 0, 255);
                     }
                     else

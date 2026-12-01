@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Drawing;
@@ -32,6 +32,7 @@ namespace TrevoOdontologia.Helpers
             ShowInTaskbar = false;
             BackColor = Color.White;
             Font = Tema.Fonte(9.5F);
+            Icon = Logo.Icone() ?? Icon;
             AutoScaleMode = AutoScaleMode.Dpi;
             Width = largura;
 

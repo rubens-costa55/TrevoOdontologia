@@ -25,6 +25,7 @@ namespace TrevoOdontologia.Forms
             WindowState = FormWindowState.Maximized;
             BackColor = Tema.Fundo;
             Font = Tema.Fonte(9F);
+            Icon = Logo.Icone() ?? Icon;
             ClientSize = new Size(1180, 720);
 
             var cabecalho = new Panel { Dock = DockStyle.Top, Height = 84, BackColor = Tema.Fundo, Padding = new Padding(26, 18, 26, 0) };

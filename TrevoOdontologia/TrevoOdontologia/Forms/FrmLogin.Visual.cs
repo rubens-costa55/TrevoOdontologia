@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -17,6 +17,8 @@ namespace TrevoOdontologia.Forms
         private void AplicarVisual()
         {
             Font = Tema.Fonte(9F);
+            Icon = Logo.Icone() ?? Icon;
+            ShowIcon = true;
 
             // ---------- Lado da marca ----------
             pnlMarca.BackColor = Tema.VerdeEscuro;
