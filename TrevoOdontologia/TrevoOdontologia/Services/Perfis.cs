@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Linq;
@@ -22,7 +22,7 @@ namespace TrevoOdontologia
         public static readonly string[] Modulos =
         {
             "Dashboard", "Agendamentos", "Pacientes", "Prontuários",
-            "Odontograma", "Tratamentos", "Profissionais", "Financeiro",
+            "Odontograma", "Tratamentos", "Profissionais", "Financeiro", "Estoque",
             "Documentos", "Comunicação", "Relatórios", "Configurações"
         };
 
@@ -30,9 +30,9 @@ namespace TrevoOdontologia
         {
             Administrador => Modulos,
             Dentista => new[] { "Dashboard", "Agendamentos", "Pacientes", "Prontuários", "Odontograma", "Tratamentos", "Documentos", "Comunicação" },
-            Recepcao => new[] { "Dashboard", "Agendamentos", "Pacientes", "Documentos", "Comunicação" },
+            Recepcao => new[] { "Dashboard", "Agendamentos", "Pacientes", "Documentos", "Comunicação", "Estoque" },
             Financeiro => new[] { "Dashboard", "Pacientes", "Financeiro", "Relatórios" },
-            Auxiliar => new[] { "Dashboard", "Agendamentos", "Pacientes", "Odontograma" },
+            Auxiliar => new[] { "Dashboard", "Agendamentos", "Pacientes", "Odontograma", "Estoque" },
             _ => new[] { "Dashboard" }
         };
 

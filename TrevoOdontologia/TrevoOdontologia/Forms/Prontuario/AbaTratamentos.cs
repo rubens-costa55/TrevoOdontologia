@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Data;
 using System.Linq;
 using System.Windows.Forms;
@@ -52,7 +52,9 @@ namespace TrevoOdontologia.Forms.Prontuario
             DataTable t = Db.Tabela(@"
                 SELECT T.Id, T.Procedimento, COALESCE(T.Dente, '—') AS Dente, T.Valor,
                        COALESCE(Pr.Nome, '—') AS Profissional, T.Status, T.CriadoEm, T.RealizadoEm,
-                       (SELECT L.Status FROM Lancamentos L WHERE L.TratamentoItemId = T.Id LIMIT 1) AS Cobranca
+                       (SELECT L.Status FROM Lancamentos L WHERE L.TratamentoItemId = T.Id LIMIT 1) AS Cobranca,
+                       (SELECT O.Id FROM OrcamentoItens I JOIN Orcamentos O ON O.Id = I.OrcamentoId
+                         WHERE I.TratamentoItemId = T.Id AND O.Status = 'Aprovado' LIMIT 1) AS Orcamento
                 FROM TratamentoItens T
                 LEFT JOIN Profissionais Pr ON Pr.Id = T.ProfissionalId
                 WHERE T.PacienteId = $p
@@ -64,12 +66,14 @@ namespace TrevoOdontologia.Forms.Prontuario
             foreach (DataRow r in t.Rows)
             {
                 r["RealizadoBr"] = Tema.DataBr(r["RealizadoEm"]);
-                r["Financeiro"] = r["Cobranca"] switch
-                {
-                    "Pago" => "Pago",
-                    "Pendente" => "A receber",
-                    _ => ""
-                };
+                r["Financeiro"] = r["Orcamento"] != DBNull.Value
+                    ? $"Orçamento #{r["Orcamento"]}"
+                    : r["Cobranca"] switch
+                    {
+                        "Pago" => "Pago",
+                        "Pendente" => "A receber",
+                        _ => ""
+                    };
             }
 
             grade.DataSource = t;
@@ -163,7 +167,10 @@ namespace TrevoOdontologia.Forms.Prontuario
                 "$d", Db.Data(DateTime.Today), "$id", id);
 
             decimal valor = Convert.ToDecimal(item["Valor"]);
-            bool jaCobrado = Db.Numero("SELECT COUNT(*) FROM Lancamentos WHERE TratamentoItemId = $id;", "$id", id) > 0;
+            // Já cobrado avulso ou dentro de um orçamento aprovado (as parcelas já estão no financeiro).
+            bool jaCobrado = Db.Numero("SELECT COUNT(*) FROM Lancamentos WHERE TratamentoItemId = $id;", "$id", id) > 0 ||
+                             Db.Numero(@"SELECT COUNT(*) FROM OrcamentoItens I JOIN Orcamentos O ON O.Id = I.OrcamentoId
+                                         WHERE I.TratamentoItemId = $id AND O.Status = 'Aprovado';", "$id", id) > 0;
             if (!jaCobrado && valor > 0 &&
                 Tema.Confirmar($"Lançar {Tema.Moeda(valor)} no financeiro como valor a receber deste paciente?"))
             {

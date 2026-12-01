@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Data;
 using System.Windows.Forms;
 using TrevoOdontologia.Data;
@@ -22,6 +22,7 @@ namespace TrevoOdontologia.Forms.Prontuario
             });
             Botao(barra, "✔  Registrar recebimento", false, () => ComItem(id => { if (Financas.RegistrarPagamento(Dono!, id)) Atualizado(); }));
             Botao(barra, "Editar", false, () => ComItem(id => { if (Financas.EditarLancamento(Dono!, id)) Atualizado(); }));
+            Botao(barra, "Recibo (PDF)", false, () => ComItem(id => { DocumentosClinicos.Recibo(id); Notificar(); }));
             Botao(barra, "Desfazer baixa", false, () => ComItem(id => { if (Financas.Estornar(id)) Atualizado(); }));
 
             lblTotais = Rodape(this);

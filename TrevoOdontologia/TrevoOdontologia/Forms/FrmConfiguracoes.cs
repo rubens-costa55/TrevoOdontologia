@@ -88,6 +88,68 @@ namespace TrevoOdontologia.Forms
             gradeProcedimentos.CellPainting += (_, e) => Tema.PintarStatus(gradeProcedimentos, e, "Status");
             gradeProcedimentos.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) ComProcedimento(EditarProcedimento); };
 
+            // ---------- Clínica ----------
+            var abaClinica = NovaAba(abas, "Clínica");
+            var cartaoClinica = Tema.Cartao(new Padding(20, 14, 20, 14));
+            cartaoClinica.Dock = DockStyle.Fill;
+            cartaoClinica.AutoScroll = true;
+            var formClinica = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2 };
+            formClinica.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 200));
+            formClinica.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 520));
+            var tituloClinica = Tema.Rotulo("Dados que aparecem no cabeçalho dos documentos impressos", 11F, FontStyle.Bold, Tema.VerdeEscuro);
+            tituloClinica.Margin = new Padding(0, 0, 0, 12);
+            formClinica.Controls.Add(tituloClinica, 0, 0);
+            formClinica.SetColumnSpan(tituloClinica, 2);
+            formClinica.RowCount = 1;
+            TextBox CampoClinica(string rotulo, string valor)
+            {
+                int linha = formClinica.RowCount++;
+                formClinica.Controls.Add(new Label { Text = rotulo, AutoSize = true, ForeColor = Tema.TextoSuave, Margin = new Padding(0, 9, 8, 0) }, 0, linha);
+                var caixa = new TextBox { Text = valor, Dock = DockStyle.Fill, Margin = new Padding(3, 5, 3, 5) };
+                formClinica.Controls.Add(caixa, 1, linha);
+                return caixa;
+            }
+            var txtClinicaNome = CampoClinica("Nome da clínica", Clinica.Nome);
+            var txtClinicaCnpj = CampoClinica("CNPJ", Clinica.Cnpj);
+            var txtClinicaEndereco = CampoClinica("Endereço", Clinica.Endereco);
+            var txtClinicaCidade = CampoClinica("Cidade (para a data)", Clinica.Cidade);
+            var txtClinicaTelefone = CampoClinica("Telefone", Clinica.Telefone);
+            var txtClinicaEmail = CampoClinica("E-mail", Clinica.Email);
+            txtClinicaEndereco.PlaceholderText = "Rua, número - bairro";
+            txtClinicaCidade.PlaceholderText = "Ex.: São Paulo";
+
+            var tituloAgenda = Tema.Rotulo("Agenda", 11F, FontStyle.Bold, Tema.VerdeEscuro);
+            tituloAgenda.Margin = new Padding(0, 18, 0, 6);
+            formClinica.Controls.Add(tituloAgenda, 0, formClinica.RowCount++);
+            formClinica.SetColumnSpan(tituloAgenda, 2);
+            var chkBloqueios = new CheckBox
+            {
+                Text = "Usar bloqueio de horários (almoço, folgas, férias) — opcional",
+                AutoSize = true,
+                Checked = Clinica.UsarBloqueios,
+                Margin = new Padding(0, 4, 0, 4)
+            };
+            formClinica.Controls.Add(chkBloqueios, 0, formClinica.RowCount++);
+            formClinica.SetColumnSpan(chkBloqueios, 2);
+
+            var btnSalvarClinica = Tema.Botao("Salvar dados da clínica", true, 200);
+            btnSalvarClinica.Margin = new Padding(0, 16, 0, 0);
+            btnSalvarClinica.Click += (_, _) =>
+            {
+                if (txtClinicaNome.Text.Trim() == "") { Tema.Aviso("Informe o nome da clínica."); return; }
+                Clinica.Nome = txtClinicaNome.Text.Trim();
+                Clinica.Cnpj = txtClinicaCnpj.Text.Trim();
+                Clinica.Endereco = txtClinicaEndereco.Text.Trim();
+                Clinica.Cidade = txtClinicaCidade.Text.Trim();
+                Clinica.Telefone = txtClinicaTelefone.Text.Trim();
+                Clinica.Email = txtClinicaEmail.Text.Trim();
+                Clinica.UsarBloqueios = chkBloqueios.Checked;
+                Tema.Info("Dados da clínica salvos.");
+            };
+            formClinica.Controls.Add(btnSalvarClinica, 1, formClinica.RowCount++);
+            cartaoClinica.Controls.Add(formClinica);
+            abaClinica.Controls.Add(cartaoClinica);
+
             // ---------- Backup ----------
             var abaBackup = NovaAba(abas, "Backup");
             var infoBackup = Tema.Cartao(new Padding(18, 12, 18, 12));

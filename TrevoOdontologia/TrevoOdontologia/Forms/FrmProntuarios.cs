@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Data;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -159,7 +159,7 @@ namespace TrevoOdontologia.Forms
             AbaPaciente[] conteudo =
             {
                 new AbaResumo(), new AbaClinica(), new AbaOdontograma(),
-                new AbaTratamentos(), new AbaDocumentos(), new AbaFinanceiroPaciente()
+                new AbaTratamentos(), new AbaOrcamentos(), new AbaDocumentos(), new AbaFinanceiroPaciente()
             };
             foreach (var c in conteudo)
             {
@@ -185,6 +185,14 @@ namespace TrevoOdontologia.Forms
             var inicial = abas.TabPages.Cast<TabPage>().FirstOrDefault(tp => tp.Text == aba) ?? abas.TabPages[0];
             if (abas.SelectedTab == inicial) (inicial.Controls[0] as AbaPaciente)?.Mostrar();
             else abas.SelectedTab = inicial;
+        }
+
+        /// <summary>Receitas e atestados gerados vão para a aba Documentos.</summary>
+        private void AtualizarDocumentos()
+        {
+            if (abas == null) return;
+            foreach (TabPage pagina in abas.TabPages)
+                if (pagina.Controls.Count > 0 && pagina.Controls[0] is AbaDocumentos docs) docs.Invalidar();
         }
 
         private Control CriarCabecalho(DataRow p)
@@ -233,11 +241,17 @@ namespace TrevoOdontologia.Forms
             lblNome.SizeChanged += (_, _) => etiqueta.Location = new Point(lblNome.Right + 12, 20);
             etiqueta.Location = new Point(lblNome.Right + 12, 20);
 
+            // Botões à direita: documentos rápidos e edição do cadastro.
+            var botoes = new FlowLayoutPanel { AutoSize = true, WrapContents = false, FlowDirection = FlowDirection.RightToLeft, BackColor = Color.White };
             var btnCadastro = Tema.Botao("Editar cadastro", false, 130);
-            btnCadastro.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             btnCadastro.Click += (_, _) => { if (FrmPacientes.EditarPaciente(this, pacienteId)) AbrirFicha(pacienteId, AbaAtual()); };
-            cartao.Controls.Add(btnCadastro);
-            cartao.Resize += (_, _) => btnCadastro.Location = new Point(cartao.Width - btnCadastro.Width - 18, 24);
+            var btnAtestado = Tema.Botao("Atestado", false, 100);
+            btnAtestado.Click += (_, _) => { DocumentosClinicos.Atestado(this, pacienteId); AtualizarDocumentos(); };
+            var btnReceita = Tema.Botao("Receita", false, 100);
+            btnReceita.Click += (_, _) => { DocumentosClinicos.Receita(this, pacienteId); AtualizarDocumentos(); };
+            botoes.Controls.AddRange(new Control[] { btnCadastro, btnAtestado, btnReceita });
+            cartao.Controls.Add(botoes);
+            cartao.Resize += (_, _) => botoes.Location = new Point(cartao.Width - botoes.Width - 18, 24);
             return cartao;
         }
     }

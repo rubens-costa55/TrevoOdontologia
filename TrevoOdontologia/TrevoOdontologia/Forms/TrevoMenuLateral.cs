@@ -149,7 +149,7 @@ namespace TrevoOdontologia.Forms
                     Text = item,
                     Tag = item,
                     Width = LarguraMenu - 24,
-                    Height = 38,
+                    Height = 35,
                     TextAlign = ContentAlignment.MiddleLeft,
                     Padding = new Padding(12, 0, 0, 0),
                     FlatStyle = FlatStyle.Flat,
@@ -158,7 +158,7 @@ namespace TrevoOdontologia.Forms
                     Font = new Font("Segoe UI", 9F),
                     Cursor = Cursors.Hand,
                     TabStop = false,
-                    Margin = new Padding(0, 2, 0, 2)
+                    Margin = new Padding(0, 1, 0, 1)
                 };
                 botao.FlatAppearance.BorderSize = 0;
                 botao.FlatAppearance.MouseOverBackColor = VerdeAtivo;

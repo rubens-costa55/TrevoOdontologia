@@ -62,6 +62,7 @@ namespace TrevoOdontologia.Data
                 AdicionarColuna(conexao, transacao, "Pacientes", "Convenio", "TEXT NULL");
                 AdicionarColuna(conexao, transacao, "Agendamentos", "ProfissionalId", "INTEGER NULL REFERENCES Profissionais(Id)");
                 AdicionarColuna(conexao, transacao, "Agendamentos", "Cadeira", "TEXT NULL");
+                AdicionarColuna(conexao, transacao, "Lancamentos", "OrcamentoId", "INTEGER NULL REFERENCES Orcamentos(Id)");
 
                 DadosIniciais(conexao, transacao);
 
@@ -259,6 +260,84 @@ namespace TrevoOdontologia.Data
                 Texto TEXT NOT NULL
             );
 
+            -- Orçamentos (proposta de tratamento com forma de pagamento).
+            CREATE TABLE IF NOT EXISTS Orcamentos
+            (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                PacienteId INTEGER NOT NULL REFERENCES Pacientes(Id),
+                ProfissionalId INTEGER NULL REFERENCES Profissionais(Id),
+                Data TEXT NOT NULL,
+                Validade TEXT NOT NULL,
+                Subtotal REAL NOT NULL DEFAULT 0,
+                Desconto REAL NOT NULL DEFAULT 0,
+                Total REAL NOT NULL DEFAULT 0,
+                Entrada REAL NOT NULL DEFAULT 0,
+                Parcelas INTEGER NOT NULL DEFAULT 1,
+                PrimeiroVencimento TEXT NOT NULL,
+                FormaPagamento TEXT NULL,
+                Status TEXT NOT NULL DEFAULT 'Em aberto',
+                Observacoes TEXT NULL,
+                AprovadoEm TEXT NULL,
+                CriadoEm TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS OrcamentoItens
+            (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                OrcamentoId INTEGER NOT NULL REFERENCES Orcamentos(Id) ON DELETE CASCADE,
+                TratamentoItemId INTEGER NULL REFERENCES TratamentoItens(Id),
+                Procedimento TEXT NOT NULL,
+                Dente TEXT NULL,
+                Valor REAL NOT NULL
+            );
+
+            -- Horário de atendimento de cada profissional por dia da semana (0 = domingo).
+            CREATE TABLE IF NOT EXISTS HorariosProfissional
+            (
+                ProfissionalId INTEGER NOT NULL REFERENCES Profissionais(Id),
+                DiaSemana INTEGER NOT NULL,
+                Inicio TEXT NOT NULL,
+                Fim TEXT NOT NULL,
+                PRIMARY KEY (ProfissionalId, DiaSemana)
+            );
+
+            -- Bloqueios da agenda (almoço, folga, férias). Profissional nulo = clínica toda.
+            CREATE TABLE IF NOT EXISTS Bloqueios
+            (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                ProfissionalId INTEGER NULL REFERENCES Profissionais(Id),
+                DataInicio TEXT NOT NULL,
+                DataFim TEXT NOT NULL,
+                HoraInicio TEXT NOT NULL,
+                HoraFim TEXT NOT NULL,
+                Motivo TEXT NOT NULL
+            );
+
+            -- Estoque de materiais.
+            CREATE TABLE IF NOT EXISTS Materiais
+            (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                Nome TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                Categoria TEXT NULL,
+                Unidade TEXT NOT NULL DEFAULT 'un',
+                Quantidade REAL NOT NULL DEFAULT 0,
+                Minimo REAL NOT NULL DEFAULT 0,
+                Ativo INTEGER NOT NULL DEFAULT 1,
+                CriadoEm TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS MovimentacoesEstoque
+            (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                MaterialId INTEGER NOT NULL REFERENCES Materiais(Id),
+                Data TEXT NOT NULL,
+                Tipo TEXT NOT NULL CHECK (Tipo IN ('Entrada', 'Saída', 'Ajuste')),
+                Quantidade REAL NOT NULL,
+                Observacao TEXT NULL,
+                Usuario TEXT NULL,
+                CriadoEm TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
             -- Preferências do sistema (pasta de backup, último backup...).
             CREATE TABLE IF NOT EXISTS Configuracoes
             (
@@ -325,6 +404,15 @@ namespace TrevoOdontologia.Data
                     cmd.Parameters.AddWithValue("$t", m.Texto);
                     cmd.ExecuteNonQuery();
                 }
+            }
+
+            // Módulo Estoque, criado depois: libera uma única vez para Recepção e Auxiliar.
+            if (Contar(conexao, transacao, "PerfilPermissoes") > 0 &&
+                Contar(conexao, transacao, "Configuracoes WHERE Chave = 'MigracaoEstoque'") == 0)
+            {
+                Executar(conexao, transacao, @"
+                    INSERT OR IGNORE INTO PerfilPermissoes (Perfil, Modulo) VALUES ('Recepção', 'Estoque'), ('Auxiliar', 'Estoque');
+                    INSERT INTO Configuracoes (Chave, Valor) VALUES ('MigracaoEstoque', '1');");
             }
 
             if (Contar(conexao, transacao, "PerfilPermissoes") == 0)

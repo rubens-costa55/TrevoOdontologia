@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 using System.Globalization;
 using System.Windows.Forms;
@@ -264,10 +264,10 @@ namespace TrevoOdontologia.Helpers
 
         public static (Color frente, Color fundo) CoresStatus(string status) => status switch
         {
-            "Ativo" or "Pago" or "Realizado" or "Realizada" or "Concluída" or "Confirmada" or "Recebido" => (Verde, VerdeClaro),
-            "Pendente" or "Agendada" or "A receber" => (Laranja, LaranjaClaro),
+            "Ativo" or "Pago" or "Realizado" or "Realizada" or "Concluída" or "Confirmada" or "Recebido" or "Aprovado" or "OK" => (Verde, VerdeClaro),
+            "Pendente" or "Agendada" or "A receber" or "A pagar" or "Em aberto" or "Baixo" => (Laranja, LaranjaClaro),
             "Em andamento" => (Azul, AzulClaro),
-            "Cancelada" or "Cancelado" or "Em atraso" or "Atrasado" or "Faltou" => (Vermelho, VermelhoClaro),
+            "Cancelada" or "Cancelado" or "Em atraso" or "Atrasado" or "Faltou" or "Recusado" or "Zerado" => (Vermelho, VermelhoClaro),
             _ => (TextoSuave, CinzaClaro)
         };
 

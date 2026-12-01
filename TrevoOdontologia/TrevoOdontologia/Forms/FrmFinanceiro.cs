@@ -82,6 +82,7 @@ namespace TrevoOdontologia.Forms
             barraLista = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 46, Padding = new Padding(0, 0, 0, 8) };
             BotaoLista("✔  Registrar pagamento", true, id => Financas.RegistrarPagamento(this, id));
             BotaoLista("Editar", false, id => Financas.EditarLancamento(this, id));
+            BotaoLista("Recibo (PDF)", false, id => { DocumentosClinicos.Recibo(id); return false; });
             BotaoLista("Desfazer baixa", false, Financas.Estornar);
             BotaoLista("Excluir", false, Financas.Excluir);
             lblTotais = new Label { Dock = DockStyle.Bottom, Height = 34, Font = Tema.Fonte(10F, FontStyle.Bold), ForeColor = Tema.VerdeEscuro, TextAlign = ContentAlignment.MiddleLeft };
