@@ -64,7 +64,7 @@ namespace TrevoOdontologia.Forms
                     Hide();
                     Sessao.Iniciar(usuarioAutenticado);
 
-                    FrmPrincipal frmPrincipal = new FrmPrincipal();
+                    FrmJanela frmPrincipal = new FrmJanela();
                     frmPrincipal.FormClosed += (s, args) =>
                     {
                         Sessao.Encerrar();

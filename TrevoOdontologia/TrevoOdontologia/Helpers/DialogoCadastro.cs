@@ -89,7 +89,27 @@ namespace TrevoOdontologia.Helpers
 
             Shown += (_, _) =>
             {
-                ClientSize = new Size(ClientSize.Width, topo.Height + campos.Height + rodape.Height);
+                // Ajusta a altura ao conteúdo, sem passar da tela (se faltar espaço, os campos rolam),
+                // e centraliza de novo, já que a janela cresceu depois de aparecer.
+                // O dono pode ser uma tela encaixada na janela do sistema: usa a janela de verdade.
+                Form? dono = Owner?.TopLevelControl as Form ?? Owner;
+                Rectangle tela = Screen.FromControl(dono ?? (Control)this).WorkingArea;
+                int bordas = Height - ClientSize.Height;
+                int desejada = topo.Height + campos.Height + rodape.Height;
+                if (desejada + bordas > tela.Height)
+                {
+                    campos.AutoSize = false;
+                    campos.Dock = DockStyle.Fill;
+                    campos.AutoScroll = true;
+                    campos.BringToFront();
+                    desejada = tela.Height - bordas;
+                }
+                ClientSize = new Size(ClientSize.Width, desejada);
+                Rectangle referencia = dono != null && dono.WindowState != FormWindowState.Minimized ? dono.Bounds : tela;
+                int x = referencia.Left + (referencia.Width - Width) / 2;
+                int y = referencia.Top + (referencia.Height - Height) / 2;
+                Location = new Point(Math.Clamp(x, tela.Left, Math.Max(tela.Left, tela.Right - Width)),
+                                     Math.Clamp(y, tela.Top, Math.Max(tela.Top, tela.Bottom - Height)));
                 if (campos.Controls.Count > 1) campos.Controls[1].Focus();
             };
         }

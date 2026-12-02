@@ -36,8 +36,6 @@ namespace TrevoOdontologia.Forms
 
         public FrmPrincipal() : base("Dashboard", "")
         {
-            TrevoNavegacao.RegistrarDashboard(this);
-
             var usuario = Sessao.Usuario;
             string primeiroNome = usuario?.Nome.Split(' ', StringSplitOptions.RemoveEmptyEntries)
                 .FirstOrDefault(p => !p.EndsWith(".")) ?? "";
@@ -166,12 +164,6 @@ namespace TrevoOdontologia.Forms
             corpo.BringToFront();
 
             Load += (_, _) => Recarregar();
-            Shown += (_, _) =>
-            {
-                // Primeiro uso: pergunta onde guardar os backups (nuvem, se houver).
-                if (!EscolhaPastaBackup.JaEscolhida) EscolhaPastaBackup.Perguntar(this);
-                BackupDiario();
-            };
             // Ao voltar de outro módulo, atualiza os números.
             VisibleChanged += (_, _) => { if (Visible && IsHandleCreated) Recarregar(); };
         }
@@ -411,11 +403,20 @@ namespace TrevoOdontologia.Forms
             catch (Exception ex) { Tema.Erro("Não foi possível abrir a pasta.", ex); }
         }
 
+        /// <summary>Chamado pela janela do sistema logo depois que ela aparece.</summary>
+        public void AoAbrirSistema()
+        {
+            // Primeiro uso: pergunta onde guardar os backups (nuvem, se houver).
+            if (!EscolhaPastaBackup.JaEscolhida) EscolhaPastaBackup.Perguntar(FindForm()?.TopLevelControl as Form ?? this);
+            BackupDiario();
+        }
+
         private void Sair()
         {
             if (!Tema.Confirmar("Deseja sair da sessão e voltar para a tela de login?")) return;
             VoltarParaLogin = true;
-            Close();
+            // Fecha a janela do sistema (o Dashboard fica dentro dela).
+            (TopLevelControl as Form ?? this).Close();
         }
     }
 }

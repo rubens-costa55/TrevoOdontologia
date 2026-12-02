@@ -3,13 +3,16 @@ using System.Windows.Forms;
 
 namespace TrevoOdontologia.Forms
 {
+    /// <summary>
+    /// Troca de telas dentro da janela única (<see cref="FrmJanela"/>).
+    /// As telas não abrem janelas próprias: são encaixadas no lugar da anterior.
+    /// </summary>
     internal static class TrevoNavegacao
     {
-        private static FrmPrincipal? _dashboard;
-        private static Form? _paginaAtual;
+        private static FrmJanela? _janela;
         private static bool _trocandoTela;
 
-        public static void RegistrarDashboard(FrmPrincipal dashboard) { _dashboard = dashboard; }
+        public static void RegistrarJanela(FrmJanela janela) { _janela = janela; }
 
         /// <summary>Abre o prontuário de um paciente já na aba indicada.</summary>
         public static void AbrirProntuario(Form origem, int pacienteId, string aba = "Resumo")
@@ -19,12 +22,13 @@ namespace TrevoOdontologia.Forms
 
         private static void Abrir(Form origem, string destino, Func<Form?>? fabrica)
         {
-            if (origem == null || origem.IsDisposed || _trocandoTela) return;
-            if (origem is FrmPrincipal principal) _dashboard = principal;
+            if (_trocandoTela) return;
+            var janela = _janela;
+            if (janela == null || janela.IsDisposed) return;   // tela aberta fora da janela (testes)
 
             if (string.Equals(destino, "Dashboard", StringComparison.OrdinalIgnoreCase))
             {
-                RetornarAoDashboard(origem);
+                Trocar(janela, janela.Dashboard, destino);
                 return;
             }
 
@@ -39,70 +43,27 @@ namespace TrevoOdontologia.Forms
             try { novaTela = fabrica != null ? fabrica() : CriarTela(destino); }
             catch (Exception ex)
             {
-                MessageBox.Show("Não foi possível criar " + destino + ".\n\n" + ex.Message,
+                MessageBox.Show("Não foi possível abrir " + destino + ".\n\n" + ex.Message,
                     "Trevo Odontologia", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                MostrarDashboard();
                 return;
             }
             if (novaTela == null) return;
 
+            Trocar(janela, novaTela, destino);
+        }
+
+        private static void Trocar(FrmJanela janela, Form tela, string destino)
+        {
             _trocandoTela = true;
-            Form? anterior = _paginaAtual;
-            try
-            {
-                _paginaAtual = novaTela;
-                novaTela.FormClosed += (s, e) =>
-                {
-                    if (ReferenceEquals(_paginaAtual, novaTela))
-                    {
-                        _paginaAtual = null;
-                        MostrarDashboard();
-                    }
-                };
-
-                if (_dashboard != null && !_dashboard.IsDisposed) _dashboard.Hide();
-
-                if (anterior != null && !anterior.IsDisposed && !ReferenceEquals(anterior, origem))
-                    anterior.Close();
-
-                if (!(origem is FrmPrincipal) && !ReferenceEquals(origem, _dashboard) && !origem.IsDisposed)
-                    origem.Close();
-
-                novaTela.StartPosition = FormStartPosition.CenterScreen;
-                novaTela.WindowState = FormWindowState.Maximized;
-                novaTela.Show();
-                novaTela.Activate();
-            }
+            try { janela.Mostrar(tela); }
             catch (Exception ex)
             {
-                if (!novaTela.IsDisposed) novaTela.Close();
-                if (ReferenceEquals(_paginaAtual, novaTela)) _paginaAtual = null;
+                if (!ReferenceEquals(tela, janela.Dashboard) && !tela.IsDisposed) tela.Dispose();
                 MessageBox.Show("Erro ao abrir " + destino + ".\n\n" + ex.Message,
                     "Trevo Odontologia", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                MostrarDashboard();
+                janela.Mostrar(janela.Dashboard);
             }
             finally { _trocandoTela = false; }
-        }
-
-        private static void RetornarAoDashboard(Form origem)
-        {
-            _trocandoTela = true;
-            try
-            {
-                _paginaAtual = null;
-                if (origem != null && !origem.IsDisposed && !(origem is FrmPrincipal))
-                    origem.Close();
-                MostrarDashboard();
-            }
-            finally { _trocandoTela = false; }
-        }
-
-        private static void MostrarDashboard()
-        {
-            if (_dashboard == null || _dashboard.IsDisposed) return;
-            _dashboard.Show();
-            _dashboard.WindowState = FormWindowState.Maximized;
-            _dashboard.Activate();
         }
 
         private static Form? CriarTela(string destino)
