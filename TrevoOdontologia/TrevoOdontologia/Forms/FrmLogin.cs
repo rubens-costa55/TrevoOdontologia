@@ -72,7 +72,12 @@ namespace TrevoOdontologia.Forms
                         if (IsDisposed)
                             return;
 
-                        if (frmPrincipal.VoltarParaLogin)
+                        // Fechar a janela do sistema (no X ou em "Sair") encerra a sessão e volta
+                        // para o login; o programa só fecha pelo login. Se o Windows estiver
+                        // desligando ou o programa estiver sendo encerrado, fecha direto.
+                        bool encerrandoTudo = args.CloseReason is CloseReason.WindowsShutDown
+                            or CloseReason.TaskManagerClosing or CloseReason.ApplicationExitCall;
+                        if (!encerrandoTudo)
                         {
                             // Encerrou a sessão: volta para o login.
                             txtSenha.Clear();
@@ -82,7 +87,7 @@ namespace TrevoOdontologia.Forms
                         }
                         else
                         {
-                            // Fechou a janela principal: encerra o sistema.
+                            // Windows desligando ou programa sendo encerrado: fecha tudo.
                             Close();
                         }
                     };
