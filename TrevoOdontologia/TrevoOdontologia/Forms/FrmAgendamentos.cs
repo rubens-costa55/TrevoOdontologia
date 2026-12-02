@@ -82,7 +82,7 @@ namespace TrevoOdontologia.Forms
             barra.Controls.Add(lblPeriodo);
             foreach (Visao v in Enum.GetValues<Visao>())
             {
-                var b = BotaoBarra(barra, v.ToString(), () => TrocarVisao(v), 80);
+                var b = BotaoBarra(barra, v.ToString(), () => TrocarVisao(v), 92);
                 b.Tag = v;
                 botoesVisao.Add(b);
             }

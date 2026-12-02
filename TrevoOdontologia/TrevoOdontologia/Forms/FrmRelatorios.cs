@@ -207,7 +207,7 @@ namespace TrevoOdontologia.Forms
         {
             Cartao(0, "Pacientes ativos", Db.Numero("SELECT COUNT(*) FROM Pacientes WHERE Ativo = 1;").ToString());
             Cartao(1, "Novos no período", Db.Numero(@"SELECT COUNT(*) FROM Pacientes
-                WHERE Ativo = 1 AND date(CriadoEm) BETWEEN $i AND $f;", "$i", ini, "$f", fim).ToString());
+                WHERE Ativo = 1 AND date(CriadoEm, 'localtime') BETWEEN $i AND $f;", "$i", ini, "$f", fim).ToString());
             Cartao(2, "Sem consulta há 6 meses", Db.Numero(@"SELECT COUNT(*) FROM Pacientes P WHERE P.Ativo = 1 AND NOT EXISTS
                 (SELECT 1 FROM Agendamentos A WHERE A.PacienteId = P.Id AND A.Status = 'Realizada'
                    AND A.DataConsulta >= date('now', 'localtime', '-6 months'));").ToString());

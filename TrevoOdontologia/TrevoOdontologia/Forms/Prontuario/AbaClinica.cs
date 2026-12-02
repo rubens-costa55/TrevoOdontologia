@@ -172,7 +172,7 @@ namespace TrevoOdontologia.Forms.Prontuario
 
         protected override void Carregar()
         {
-            DataTable a = Db.Tabela("SELECT * FROM Anamneses WHERE PacienteId = $p;", "$p", PacienteId);
+            DataTable a = Db.Tabela("SELECT *, datetime(AtualizadoEm, 'localtime') AS AtualizadoLocal FROM Anamneses WHERE PacienteId = $p;", "$p", PacienteId);
             if (a.Rows.Count > 0)
             {
                 DataRow r = a.Rows[0];
@@ -184,7 +184,7 @@ namespace TrevoOdontologia.Forms.Prontuario
                 txtMedicamentos.Text = r["Medicamentos"] as string ?? "";
                 txtAlergias.Text = r["Alergias"] as string ?? "";
                 txtObservacoes.Text = r["Observacoes"] as string ?? "";
-                lblAtualizado.Text = "Atualizada em " + Tema.DataBr(r["AtualizadoEm"]);
+                lblAtualizado.Text = "Atualizada em " + Tema.DataBr(r["AtualizadoLocal"]);
             }
             else
             {
