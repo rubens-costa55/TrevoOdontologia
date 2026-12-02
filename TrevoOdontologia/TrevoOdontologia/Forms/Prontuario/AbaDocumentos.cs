@@ -7,6 +7,7 @@ using System.IO;
 using System.Windows.Forms;
 using TrevoOdontologia.Data;
 using TrevoOdontologia.Helpers;
+using TrevoOdontologia.Services;
 
 namespace TrevoOdontologia.Forms.Prontuario
 {
@@ -181,14 +182,7 @@ namespace TrevoOdontologia.Forms.Prontuario
         private void Abrir(int id)
         {
             if (Documento(id) is not { } doc) return;
-            try
-            {
-                Process.Start(new ProcessStartInfo(doc.caminho) { UseShellExecute = true });
-            }
-            catch (Exception ex)
-            {
-                Tema.Erro("Não foi possível abrir o documento.", ex);
-            }
+            Externo.Abrir(doc.caminho, "o documento");
         }
 
         private void SalvarCopia(int id)

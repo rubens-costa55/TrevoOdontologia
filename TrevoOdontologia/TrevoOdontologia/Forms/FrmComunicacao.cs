@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using TrevoOdontologia.Data;
 using TrevoOdontologia.Helpers;
+using TrevoOdontologia.Services;
 
 namespace TrevoOdontologia.Forms
 {
@@ -372,7 +373,7 @@ namespace TrevoOdontologia.Forms
             try
             {
                 string url = $"https://wa.me/{numero}?text={Uri.EscapeDataString(texto.Replace("\r\n", "\n"))}";
-                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+                if (!Externo.Abrir(url, "o WhatsApp")) return false;
                 Db.Executar("INSERT INTO MensagensEnviadas (PacienteId, Modelo, Telefone, Texto) VALUES ($p, $m, $t, $x);",
                     "$p", pacienteId, "$m", modelo, "$t", telefone, "$x", texto);
                 return true;

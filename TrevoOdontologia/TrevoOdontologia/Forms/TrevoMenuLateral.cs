@@ -118,6 +118,7 @@ namespace TrevoOdontologia.Forms
                 ActiveLinkColor = Color.White,
                 LinkBehavior = LinkBehavior.HoverUnderline,
                 Font = new Font("Segoe UI", 8.5F),
+                TabStop = false,
                 Visible = Perfis.Pode("Prontuários")
             };
             rodape.LinkClicked += (s, _) => { if (s is Control c && c.FindForm() is Form f) BuscaRapida.Abrir(f); };

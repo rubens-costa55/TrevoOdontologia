@@ -15,6 +15,9 @@ namespace TrevoOdontologia
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
+            // Erros inesperados: mensagem em português e registro em erros.log.
+            RegistroErros.Instalar();
+
             try
             {
                 // Cria o banco e as tabelas necessárias.

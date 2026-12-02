@@ -156,7 +156,7 @@ namespace TrevoOdontologia.Forms
             using var d = new DialogoCadastro(id == 0 ? "Novo paciente" : "Editar paciente", 620);
             var nome = d.Texto("Nome completo *", Texto("NomeCompleto"), 150);
             var cpf = d.Texto("CPF", Tema.FormatarCpf(Texto("CPF")), 14);
-            var nascimento = d.Data("Nascimento", Tema.DataIso(p?["DataNascimento"]), opcional: true);
+            var nascimento = d.DataDigitada("Nascimento", Tema.DataIso(p?["DataNascimento"]));
             var telefone = d.Texto("Telefone (com DDD)", Texto("Telefone"), 20);
             var email = d.Texto("E-mail", Texto("Email"), 120);
             var convenio = d.Lista("Convênio", Convenios, Texto("Convenio") == "" ? "Particular" : Texto("Convenio"), editavel: true);
@@ -188,7 +188,9 @@ namespace TrevoOdontologia.Forms
                         WHERE Ativo = 1 AND Id <> $id AND REPLACE(REPLACE(CPF, '.', ''), '-', '') = $c;",
                         "$id", id, "$c", cpfNumeros) > 0)
                     return "Já existe um paciente ativo com esse CPF.";
-                if (nascimento.Checked && nascimento.Value.Date > DateTime.Today) return "A data de nascimento não pode ser futura.";
+                if (!DialogoCadastro.LerData(nascimento, out DateTime? nasc))
+                    return "Data de nascimento inválida. Digite no formato dia/mês/ano, por exemplo 15/03/1990.";
+                if (nasc > DateTime.Today) return "A data de nascimento não pode ser futura.";
                 string fone = Regex.Replace(telefone.Text, @"\D", "");
                 if (fone != "" && fone.Length is < 10 or > 11) return "Informe o telefone com DDD, por exemplo (11) 98765-4321.";
                 if (email.Text.Trim() != "" && !Regex.IsMatch(email.Text.Trim(), @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
@@ -201,7 +203,7 @@ namespace TrevoOdontologia.Forms
             object[] parametros =
             {
                 "$nome", nome.Text.Trim(), "$cpf", Db.Nulo(cpfNumeros),
-                "$nasc", nascimento.Checked ? (object)Db.Data(nascimento.Value) : DBNull.Value,
+                "$nasc", DialogoCadastro.LerData(nascimento, out DateTime? dataNasc) && dataNasc.HasValue ? (object)Db.Data(dataNasc.Value) : DBNull.Value,
                 "$tel", Db.Nulo(FormatarTelefone(telefone.Text)), "$email", Db.Nulo(email.Text),
                 "$conv", Db.Nulo(convenio.Text), "$cep", Db.Nulo(cep.Text), "$log", Db.Nulo(logradouro.Text),
                 "$num", Db.Nulo(numero.Text), "$comp", Db.Nulo(complemento.Text), "$bairro", Db.Nulo(bairro.Text),

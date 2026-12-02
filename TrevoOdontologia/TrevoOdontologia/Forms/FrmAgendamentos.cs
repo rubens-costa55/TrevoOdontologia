@@ -60,6 +60,9 @@ namespace TrevoOdontologia.Forms
             var fluxo = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false };
             lateral.Controls.Add(fluxo);
 
+            // Pesquisa no topo do painel: cabe em qualquer tamanho de tela.
+            txtPesquisa = CriarPesquisa(fluxo, "Paciente, procedimento...", Recarregar, 190);
+            txtPesquisa.Margin = new Padding(0, 0, 0, 12);
             fluxo.Controls.Add(Tema.Rotulo("Profissionais", 9.5F, FontStyle.Bold));
             lstProfissionais = NovaLista(fluxo, 190);
             fluxo.Controls.Add(Espaco());
@@ -86,8 +89,6 @@ namespace TrevoOdontologia.Forms
                 b.Tag = v;
                 botoesVisao.Add(b);
             }
-            txtPesquisa = CriarPesquisa(barra, "Paciente, procedimento...", Recarregar, 230);
-            txtPesquisa.Margin = new Padding(16, 6, 0, 0);
 
             // ---------- Calendário ----------
             areaCalendario = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = Color.White };

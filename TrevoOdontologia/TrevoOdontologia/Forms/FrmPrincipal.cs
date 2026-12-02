@@ -104,10 +104,20 @@ namespace TrevoOdontologia.Forms
             corpo.Controls.Add(cartaoAgenda, 0, 0);
 
             // ---------- Calendário e próximo paciente (direita) ----------
-            var direita = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, Margin = Padding.Empty };
+            // Calendário e próximo paciente com altura fixa; os lembretes ocupam o resto.
+            // Em telas baixas (notebook), a coluna rola em vez de espremer os lembretes.
+            var direita = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 3, Margin = Padding.Empty, AutoScroll = true };
             direita.RowStyles.Add(new RowStyle(SizeType.Absolute, 236));
-            direita.RowStyles.Add(new RowStyle(SizeType.Absolute, 172));
-            direita.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            direita.RowStyles.Add(new RowStyle(SizeType.Absolute, 150));
+            var linhaLembretes = new RowStyle(SizeType.Absolute, 150);
+            direita.RowStyles.Add(linhaLembretes);
+            direita.Resize += (_, _) => linhaLembretes.Height = Math.Max(150, direita.ClientSize.Height - 236 - 150);
+            // Só rolagem vertical (sem barra horizontal embaixo).
+            direita.AutoScroll = false;
+            direita.HorizontalScroll.Enabled = false;
+            direita.HorizontalScroll.Visible = false;
+            direita.HorizontalScroll.Maximum = 0;
+            direita.AutoScroll = true;
 
             var cartaoCal = Tema.Cartao(new Padding(12, 10, 12, 10));
             cartaoCal.Dock = DockStyle.Fill;
@@ -136,15 +146,15 @@ namespace TrevoOdontologia.Forms
             var tituloProx = Tema.Rotulo("Próximo paciente", 11.5F, FontStyle.Bold, Tema.VerdeEscuro);
             tituloProx.Location = new Point(16, 12);
             lblProxHora = Tema.Rotulo("", 16F, FontStyle.Bold, Tema.Verde);
-            lblProxHora.Location = new Point(14, 38);
+            lblProxHora.Location = new Point(14, 36);
             lblProxNome = Tema.Rotulo("", 11F, FontStyle.Bold);
-            lblProxNome.Location = new Point(16, 70);
+            lblProxNome.Location = new Point(16, 64);
             lblProxNome.MaximumSize = new Size(270, 0);
             lblProxProc = Tema.Rotulo("", 9F, cor: Tema.TextoSuave);
-            lblProxProc.Location = new Point(16, 94);
+            lblProxProc.Location = new Point(16, 86);
             lblProxProc.MaximumSize = new Size(270, 0);
             btnIniciar = Tema.Botao("Iniciar atendimento", true, 180);
-            btnIniciar.Location = new Point(16, 122);
+            btnIniciar.Location = new Point(16, 106);
             btnIniciar.Click += (_, _) => IniciarAtendimento();
             cartaoProximo.Controls.AddRange(new Control[] { tituloProx, lblProxHora, lblProxNome, lblProxProc, btnIniciar });
             direita.Controls.Add(cartaoProximo, 0, 1);
@@ -399,8 +409,7 @@ namespace TrevoOdontologia.Forms
         /// <summary>Abre o Explorer com o arquivo selecionado.</summary>
         public static void MostrarArquivo(string arquivo)
         {
-            try { Process.Start("explorer.exe", $"/select,\"{arquivo}\""); }
-            catch (Exception ex) { Tema.Erro("Não foi possível abrir a pasta.", ex); }
+            Externo.MostrarNaPasta(arquivo);
         }
 
         /// <summary>Chamado pela janela do sistema logo depois que ela aparece.</summary>

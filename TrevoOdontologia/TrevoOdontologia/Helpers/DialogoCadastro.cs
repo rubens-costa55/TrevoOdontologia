@@ -194,6 +194,42 @@ namespace TrevoOdontologia.Helpers
                 Checked = !opcional || valor.HasValue
             });
 
+        /// <summary>
+        /// Data digitada no formato dd/mm/aaaa (ex.: nascimento). Vazio = sem data.
+        /// Mais rápido que escolher o ano no calendário e sem caixinha para marcar.
+        /// </summary>
+        public MaskedTextBox DataDigitada(string rotulo, DateTime? valor)
+        {
+            var caixa = new MaskedTextBox
+            {
+                Mask = "00/00/0000",
+                PromptChar = '_',
+                TextMaskFormat = MaskFormat.IncludeLiterals,
+                Text = valor?.ToString("dd/MM/yyyy") ?? ""
+            };
+            // Ao clicar numa caixa vazia, o cursor vai para o começo.
+            caixa.Enter += (_, _) => caixa.BeginInvoke(() =>
+            {
+                if (!caixa.Text.Any(char.IsDigit)) caixa.Select(0, 0);
+            });
+            caixa.MouseUp += (_, _) => { if (!caixa.Text.Any(char.IsDigit)) caixa.Select(0, 0); };
+            return Adicionar(rotulo, caixa);
+        }
+
+        /// <summary>Lê uma <see cref="DataDigitada"/>: true se vazia ou válida (data fica nula se vazia).</summary>
+        public static bool LerData(MaskedTextBox caixa, out DateTime? data)
+        {
+            data = null;
+            if (!caixa.Text.Any(char.IsDigit)) return true;
+            if (DateTime.TryParseExact(caixa.Text, "dd/MM/yyyy", Tema.Br, System.Globalization.DateTimeStyles.None, out DateTime d)
+                && d.Year >= 1900)
+            {
+                data = d;
+                return true;
+            }
+            return false;
+        }
+
         public CheckBox Opcao(string rotulo, string texto, bool marcado)
             => Adicionar(rotulo, new CheckBox { Text = texto, Checked = marcado });
 

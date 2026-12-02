@@ -309,7 +309,7 @@ namespace TrevoOdontologia.Services
                 caminho = Path.Combine(Path.GetTempPath(), $"Trevo - {nome} {DateTime.Now:yyyyMMdd-HHmmss}.pdf");
                 File.WriteAllBytes(caminho, pdf);
             }
-            Process.Start(new ProcessStartInfo(caminho) { UseShellExecute = true });
+            Externo.Abrir(caminho, "o PDF (ele já foi salvo" + (pacienteId.HasValue ? " nos Documentos do paciente)" : ")"));
         }
     }
 }
