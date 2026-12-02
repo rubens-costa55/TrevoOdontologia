@@ -48,6 +48,8 @@ namespace TrevoOdontologia.Forms
         public FrmAgendamentos() : base("Agenda", "Consultas por dia, semana ou em lista.")
         {
             AdicionarAcao("+  Nova consulta", (_, _) => NovaConsulta(null));
+            // Paciente de última hora: consulta agora, já em andamento.
+            AdicionarAcao("Encaixe agora", (_, _) => { if (Encaixe(this)) Recarregar(); }, false);
             // Recurso opcional, ligado em Configurações > Clínica.
             AdicionarAcao("Bloquear horário", (_, _) => NovoBloqueio(), false).Visible = Clinica.UsarBloqueios;
 
@@ -331,10 +333,17 @@ namespace TrevoOdontologia.Forms
         /// Conflitos e bloqueios impedem o horário; fora do expediente do
         /// profissional só pede confirmação. Devolve a mensagem de erro ou null.
         /// </summary>
-        private static string? VerificarHorario(int id, DateTime data, int inicio, int duracao, int prof, string? cadeira, int pac)
+        private static string? VerificarHorario(int id, DateTime data, int inicio, int duracao, int prof, string? cadeira, int pac,
+            bool encaixe = false)
         {
-            string? erro = AgendaRegras.Conflito(id, data, inicio, duracao, prof, cadeira, pac)
-                           ?? AgendaRegras.Bloqueado(data, inicio, inicio + duracao, prof);
+            var (conflito, encaixavel) = AgendaRegras.ConflitoDetalhado(id, data, inicio, duracao, prof, cadeira, pac);
+            if (conflito != null)
+            {
+                // No encaixe, dentista ou cadeira ocupados não impedem: a recepção decide.
+                if (!encaixe || !encaixavel) return conflito;
+                if (!Tema.Confirmar(conflito + "\n\nEncaixar mesmo assim?")) return "Escolha outro horário.";
+            }
+            string? erro = AgendaRegras.Bloqueado(data, inicio, inicio + duracao, prof);
             if (erro != null) return erro;
 
             string? fora = AgendaRegras.ForaDoHorario(prof, data, inicio, inicio + duracao);
@@ -381,7 +390,7 @@ namespace TrevoOdontologia.Forms
         private void NovoBloqueio()
         {
             var profs = Db.Tabela("SELECT Id, Nome FROM Profissionais WHERE Ativo = 1 AND Funcao = 'Dentista' ORDER BY Nome;");
-            var horas = Enumerable.Range(6 * 4, (22 - 6) * 4 + 1).Select(i => AgendaRegras.Hora(i * 15)).ToArray();
+            var horas = AgendaRegras.HorariosDoDia();
 
             using var d = new DialogoCadastro("Bloquear horário");
             var prof = d.ListaTabela("Profissional", profs, "Nome", "Id", null, permitirVazio: true);
@@ -455,7 +464,20 @@ namespace TrevoOdontologia.Forms
         /// Abre a janela de consulta. Com <paramref name="id"/> = 0 cria uma nova.
         /// Devolve true quando algo foi salvo.
         /// </summary>
-        public static bool EditarConsulta(IWin32Window dono, int id, DateTime? sugestao = null, int pacienteId = 0)
+        /// <summary>
+        /// Encaixe: paciente de última hora. Abre uma consulta para agora (horário exato),
+        /// já "Em andamento"; se a dentista estiver ocupada, pergunta em vez de bloquear.
+        /// </summary>
+        public static bool Encaixe(IWin32Window dono, int pacienteId = 0)
+        {
+            DateTime agora = DateTime.Now;
+            agora = agora.Date.AddMinutes((int)agora.TimeOfDay.TotalMinutes / 5 * 5);
+            if (agora.Hour < AgendaRegras.PrimeiraHora)
+                agora = agora.Date.AddHours(AgendaRegras.PrimeiraHora);
+            return EditarConsulta(dono, 0, agora, pacienteId, encaixe: true);
+        }
+
+        public static bool EditarConsulta(IWin32Window dono, int id, DateTime? sugestao = null, int pacienteId = 0, bool encaixe = false)
         {
             DataRow? atual = null;
             if (id > 0)
@@ -486,15 +508,20 @@ namespace TrevoOdontologia.Forms
                 return false;
             }
 
-            var horarios = Enumerable.Range(0, (21 - 7) * 4).Select(i => $"{7 + i / 4:00}:{i % 4 * 15:00}").ToList();
+            var horarios = AgendaRegras.HorariosDoDia().ToList();
             string horaAtual = atual?["Hora"] as string ?? (sugestao.HasValue && sugestao.Value.TimeOfDay.TotalMinutes > 0
                 ? sugestao.Value.ToString("HH:mm") : "08:00");
-            if (!horarios.Contains(horaAtual)) horarios.Insert(0, horaAtual);
+            // Horário fora da grade de 15 em 15 (ex.: encaixe às 14:05) entra na lista, na ordem certa.
+            if (!horarios.Contains(horaAtual))
+            {
+                int pos = horarios.FindIndex(h => string.CompareOrdinal(h, horaAtual) > 0);
+                horarios.Insert(pos < 0 ? horarios.Count : pos, horaAtual);
+            }
 
             var duracoes = new[] { "15 minutos", "30 minutos", "45 minutos", "60 minutos", "90 minutos", "120 minutos" };
-            string duracaoAtual = (atual == null ? 60 : Convert.ToInt32(atual["DuracaoMinutos"])) + " minutos";
+            string duracaoAtual = (atual == null ? (encaixe ? 30 : 60) : Convert.ToInt32(atual["DuracaoMinutos"])) + " minutos";
 
-            using var d = new DialogoCadastro(id == 0 ? "Nova consulta" : $"Consulta #{id}", 560);
+            using var d = new DialogoCadastro(encaixe ? "Encaixe — atender agora" : id == 0 ? "Nova consulta" : $"Consulta #{id}", 560);
             var cboPaciente = d.ListaTabela("Paciente *", pacientes, "NomeCompleto", "Id", pacienteAtual);
             var cboProf = d.ListaTabela("Profissional *", dentistas, "Nome", "Id", profAtual);
             var dtp = d.Data("Data *", Tema.DataIso(atual?["DataConsulta"]) ?? sugestao?.Date ?? DateTime.Today);
@@ -502,7 +529,7 @@ namespace TrevoOdontologia.Forms
             var cboDuracao = d.Lista("Duração *", duracoes, duracoes.Contains(duracaoAtual) ? duracaoAtual : "60 minutos");
             var cboProc = d.Lista("Procedimento *", procedimentos, atual?["Procedimento"] as string, editavel: true);
             var cboCadeira = d.Lista("Cadeira", new[] { "" }.Concat(Cadeiras), atual?["Cadeira"] as string ?? "");
-            var cboStatus = d.Lista("Status *", Status, atual?["Status"] as string ?? "Agendada");
+            var cboStatus = d.Lista("Status *", Status, atual?["Status"] as string ?? (encaixe ? "Em andamento" : "Agendada"));
             var txtObs = d.TextoLongo("Observações", atual?["Observacoes"] as string, 60);
 
             d.Validar = () =>
@@ -516,7 +543,7 @@ namespace TrevoOdontologia.Forms
 
                 int inicio = Minutos(cboHora.Text);
                 int duracao = int.Parse(cboDuracao.Text.Split(' ')[0]);
-                return VerificarHorario(id, dtp.Value, inicio, duracao, prof, cboCadeira.Text, pac);
+                return VerificarHorario(id, dtp.Value, inicio, duracao, prof, cboCadeira.Text, pac, encaixe);
             };
 
             if (d.ShowDialog(dono) != DialogResult.OK) return false;

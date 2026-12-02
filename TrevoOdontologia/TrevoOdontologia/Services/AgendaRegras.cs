@@ -9,6 +9,14 @@ namespace TrevoOdontologia.Services
     /// <summary>Regras de horário da agenda, usadas ao agendar e ao arrastar consultas.</summary>
     public static class AgendaRegras
     {
+        /// <summary>A agenda vai das 6h à meia-noite.</summary>
+        public const int PrimeiraHora = 6;
+        public const int UltimaHora = 24;
+
+        /// <summary>Horários de 15 em 15 minutos, das 6:00 às 23:45.</summary>
+        public static string[] HorariosDoDia()
+            => Enumerable.Range(PrimeiraHora * 4, (UltimaHora - PrimeiraHora) * 4).Select(i => Hora(i * 15)).ToArray();
+
         public static readonly string[] DiasSemana = { "Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado" };
 
         public static int Minutos(string? hora)
@@ -18,24 +26,47 @@ namespace TrevoOdontologia.Services
 
         /// <summary>Conflito com outra consulta do mesmo profissional, cadeira ou paciente.</summary>
         public static string? Conflito(int consultaId, DateTime data, int inicio, int duracao, int profissionalId, string? cadeira, int pacienteId)
+            => ConflitoDetalhado(consultaId, data, inicio, duracao, profissionalId, cadeira, pacienteId).mensagem;
+
+        /// <summary>
+        /// Igual a <see cref="Conflito"/>, mas diz se dá para encaixar mesmo assim:
+        /// dentista ou cadeira ocupados podem ser encaixados; o mesmo paciente em
+        /// dois lugares ao mesmo tempo, não.
+        /// </summary>
+        public static (string? mensagem, bool encaixavel) ConflitoDetalhado(int consultaId, DateTime data, int inicio, int duracao,
+            int profissionalId, string? cadeira, int pacienteId)
         {
-            const string sobreposicao = @"
-                AND DataConsulta = $data AND Id <> $id AND Status NOT IN ('Cancelada', 'Faltou')
-                AND (CAST(substr(Hora,1,2) AS INTEGER) * 60 + CAST(substr(Hora,4,2) AS INTEGER)) < $fim
-                AND (CAST(substr(Hora,1,2) AS INTEGER) * 60 + CAST(substr(Hora,4,2) AS INTEGER) + DuracaoMinutos) > $inicio;";
+            if (inicio + duracao > UltimaHora * 60)
+                return ("A consulta precisa terminar até a meia-noite.", false);
+
             object[] p =
             {
                 "$data", Db.Data(data), "$id", consultaId, "$inicio", inicio, "$fim", inicio + duracao,
                 "$prof", profissionalId, "$cad", cadeira ?? "", "$pac", pacienteId
             };
 
-            if (profissionalId > 0 && Db.Numero("SELECT COUNT(*) FROM Agendamentos WHERE ProfissionalId = $prof" + sobreposicao, p) > 0)
-                return "Esse profissional já tem uma consulta nesse horário.";
-            if (!string.IsNullOrEmpty(cadeira) && Db.Numero("SELECT COUNT(*) FROM Agendamentos WHERE Cadeira = $cad" + sobreposicao, p) > 0)
-                return cadeira + " já está ocupada nesse horário.";
-            if (pacienteId > 0 && Db.Numero("SELECT COUNT(*) FROM Agendamentos WHERE PacienteId = $pac" + sobreposicao, p) > 0)
-                return "Esse paciente já tem outra consulta nesse horário.";
-            return null;
+            // Primeira consulta que se sobrepõe ao horário, filtrada por profissional,
+            // cadeira ou paciente; devolve "hora com paciente" para a mensagem.
+            string? Ocupado(string filtro)
+            {
+                var t = Db.Tabela(@"
+                    SELECT A.Hora, P.NomeCompleto
+                    FROM Agendamentos A JOIN Pacientes P ON P.Id = A.PacienteId
+                    WHERE " + filtro + @"
+                      AND A.DataConsulta = $data AND A.Id <> $id AND A.Status NOT IN ('Cancelada', 'Faltou')
+                      AND (CAST(substr(A.Hora,1,2) AS INTEGER) * 60 + CAST(substr(A.Hora,4,2) AS INTEGER)) < $fim
+                      AND (CAST(substr(A.Hora,1,2) AS INTEGER) * 60 + CAST(substr(A.Hora,4,2) AS INTEGER) + A.DuracaoMinutos) > $inicio
+                    ORDER BY A.Hora LIMIT 1;", p);
+                return t.Rows.Count == 0 ? null : $"{t.Rows[0]["Hora"]} com {t.Rows[0]["NomeCompleto"]}";
+            }
+
+            if (pacienteId > 0 && Ocupado("A.PacienteId = $pac") is { } mesmoPaciente)
+                return ($"Esse paciente já tem outra consulta nesse horário ({mesmoPaciente}).", false);
+            if (profissionalId > 0 && Ocupado("A.ProfissionalId = $prof") is { } profOcupado)
+                return ($"Esse profissional já tem uma consulta nesse horário ({profOcupado}).", true);
+            if (!string.IsNullOrEmpty(cadeira) && Ocupado("A.Cadeira = $cad") is { } cadOcupada)
+                return ($"{cadeira} já está ocupada nesse horário ({cadOcupada}).", true);
+            return (null, false);
         }
 
         /// <summary>Se o recurso estiver ligado, informa o bloqueio que cai nesse horário.</summary>

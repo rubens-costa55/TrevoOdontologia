@@ -48,8 +48,8 @@ namespace TrevoOdontologia.Forms.Controles
         private const int AlturaCabecalho = 46;
         private const int LarguraHoras = 58;
 
-        public int HoraInicial { get; set; } = 7;
-        public int HoraFinal { get; set; } = 21;
+        public int HoraInicial { get; set; } = TrevoOdontologia.Services.AgendaRegras.PrimeiraHora;
+        public int HoraFinal { get; set; } = TrevoOdontologia.Services.AgendaRegras.UltimaHora;
         public int AlturaHora { get; set; } = 64;
 
         public DateTime Inicio { get; private set; } = DateTime.Today;

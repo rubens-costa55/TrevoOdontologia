@@ -45,6 +45,9 @@ namespace TrevoOdontologia.Forms
             LblSubtitulo.Text = char.ToUpper(hoje[0]) + hoje[1..];
 
             AdicionarAcao("Sair", (_, _) => Sair(), false);
+            // Paciente de última hora: marca agora, já em andamento, e aparece em "Próximo paciente".
+            if (Perfis.Pode("Agendamentos"))
+                AdicionarAcao("Encaixe agora", (_, _) => { if (FrmAgendamentos.Encaixe(this)) Recarregar(); });
             var chip = Tema.Rotulo($"{usuario?.Nome}\n{usuario?.Perfil}", 9F, cor: Tema.TextoSuave);
             chip.TextAlign = ContentAlignment.MiddleRight;
             chip.Margin = new Padding(0, 4, 14, 0);
@@ -261,7 +264,8 @@ namespace TrevoOdontologia.Forms
                 FROM Agendamentos A
                 JOIN Pacientes P ON P.Id = A.PacienteId
                 LEFT JOIN Profissionais Pr ON Pr.Id = A.ProfissionalId
-                WHERE A.DataConsulta = $d AND A.Status IN ('Agendada', 'Confirmada', 'Em andamento') AND A.Hora >= $h
+                WHERE A.DataConsulta = $d
+                  AND (A.Status = 'Em andamento' OR (A.Status IN ('Agendada', 'Confirmada') AND A.Hora >= $h))
                 ORDER BY CASE A.Status WHEN 'Em andamento' THEN 0 ELSE 1 END, A.Hora LIMIT 1;",
                 "$d", Db.Data(DateTime.Today), "$h", DateTime.Now.AddMinutes(-30).ToString("HH:mm"));
 

@@ -173,7 +173,7 @@ namespace TrevoOdontologia.Forms
         {
             string nome = Convert.ToString(Db.Escalar("SELECT Nome FROM Profissionais WHERE Id = $id;", "$id", id)) ?? "";
             var atuais = AgendaRegras.Horarios(id);
-            var horas = Enumerable.Range(6 * 4, (22 - 6) * 4 + 1).Select(i => AgendaRegras.Hora(i * 15)).ToArray();
+            var horas = AgendaRegras.HorariosDoDia();
 
             using var f = new Form
             {
