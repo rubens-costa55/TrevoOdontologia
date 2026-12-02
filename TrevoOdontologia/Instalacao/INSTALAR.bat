@@ -30,6 +30,14 @@ if not errorlevel 1 (
 )
 
 set "DESTINO=%LOCALAPPDATA%\Programs\Trevo Odontologia"
+
+rem Atualização: guarda uma cópia dos dados antes de trocar o programa.
+set "DADOS=%LOCALAPPDATA%\TrevoOdontologia"
+if exist "%DADOS%\trevo.db" (
+    echo   Guardando uma cópia dos dados antes de atualizar...
+    copy /y "%DADOS%\trevo.db" "%DADOS%\trevo_antes_da_atualizacao.db" >nul
+)
+
 echo   Copiando o programa...
 robocopy "%~dp0arquivos" "%DESTINO%" /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS /NP >nul
 if errorlevel 8 (

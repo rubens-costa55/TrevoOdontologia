@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationIcon>Assets\Trevo.ico</ApplicationIcon>
     <SatelliteResourceLanguages>pt-BR</SatelliteResourceLanguages>
-    <Version>1.0.0</Version>
+    <Version>1.0.1</Version>
     <Product>Trevo Odontologia</Product>
     <Company>Trevo Odontologia</Company>
   </PropertyGroup>
