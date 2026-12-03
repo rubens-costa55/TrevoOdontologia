@@ -16,6 +16,9 @@
   <img src="https://img.shields.io/badge/vers%C3%A3o-1.0.1-2E7D5B" alt="Versão 1.0.1">
 </p>
 
+> [!NOTE]
+> As imagens deste README usam **dados fictícios de demonstração**: nenhum paciente mostrado é real.
+
 ---
 
 ## ✨ Funcionalidades
@@ -67,7 +70,11 @@ Gera `Entrega\Trevo Odontologia <versão>.zip` com o programa completo (não pre
 
 ## 📸 Telas do sistema
 
-> As telas mostram **dados fictícios**, criados só para demonstração.
+> [!IMPORTANT]
+> **Todos os dados que aparecem nas imagens são fictícios.**
+> Os nomes de pacientes, CPFs, telefones, e-mails, endereços, profissionais, consultas, valores e
+> informações de saúde foram inventados só para demonstrar o sistema. Eles não pertencem a nenhuma
+> pessoa real e não vêm de nenhuma clínica. Qualquer semelhança com pessoas reais é mera coincidência.
 
 ### ⏳ Tela de carregamento
 ![Tela de carregamento](docs/telas/01-carregamento.png)
